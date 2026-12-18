@@ -36,6 +36,8 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
   -H "Content-Type: application/json" \
   -d '{
     "websiteId": "<YOUR_WEBSITE_ID>",
+    "type": "breakdown",
+    "filters": {},
     "parameters": {
       "startDate": "2026-12-17T08:00:00.000Z",
       "endDate": "2026-12-18T07:59:59.999Z",

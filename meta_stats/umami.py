@@ -51,6 +51,8 @@ def fetch_umami_breakdown(
     }
     payload = {
         "websiteId": website_id,
+        "type": "breakdown",
+        "filters": {},
         "parameters": {
             "startDate": start_utc,
             "endDate": end_utc,

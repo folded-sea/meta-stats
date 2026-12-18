@@ -183,6 +183,8 @@ def test_umami_payload_format_and_cumulative_website_filtering(tmp_path: Path) -
     # Verify exact Umami breakdownReportSchema payload structure
     body = sent["json"]
     assert body["websiteId"] == "site_1"
+    assert body["type"] == "breakdown"
+    assert body["filters"] == {}
     assert "dateRange" not in body
     assert body["parameters"]["fields"] == ["utmContent"]
     assert body["parameters"]["startDate"].endswith("Z")
