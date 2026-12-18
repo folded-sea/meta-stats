@@ -44,6 +44,20 @@ CREATE TABLE IF NOT EXISTS umami_daily (
 CREATE INDEX IF NOT EXISTS idx_umami_daily_utm_date
     ON umami_daily (utm_content, date);
 
+CREATE TABLE IF NOT EXISTS umami_range (
+    website_id TEXT NOT NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    utm_content TEXT NOT NULL,
+    visitors INTEGER,
+    visits INTEGER,
+    views INTEGER,
+    PRIMARY KEY (website_id, start_date, end_date, utm_content)
+);
+
+CREATE INDEX IF NOT EXISTS idx_umami_range_utm
+    ON umami_range (utm_content, start_date, end_date);
+
 CREATE TABLE IF NOT EXISTS runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at TEXT NOT NULL,

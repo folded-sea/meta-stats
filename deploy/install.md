@@ -36,11 +36,9 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
   -H "Content-Type: application/json" \
   -d '{
     "websiteId": "<YOUR_WEBSITE_ID>",
-    "dateRange": {
-      "startDate": "2026-12-17T08:00:00.000Z",
-      "endDate": "2026-12-18T07:59:59.999Z"
-    },
     "parameters": {
+      "startDate": "2026-12-17T08:00:00.000Z",
+      "endDate": "2026-12-18T07:59:59.999Z",
       "fields": ["utmContent"]
     }
   }'
@@ -66,9 +64,30 @@ sudo chown -R metastats:metastats /opt/meta-stats /var/lib/meta-stats /var/log/m
 sudo chmod 750 /etc/meta-stats
 ```
 
-### 2. 拉取代码并创建虚拟环境
+### 2. 为 `metastats` 配置只读 Deploy Key 并拉取代码
+
+私有仓库需要为 `metastats` 用户配置只读 SSH Deploy Key：
 
 ```bash
+# 为 metastats 生成专用 SSH 密钥（无密码）
+sudo -u metastats ssh-keygen -t ed25519 -f /home/metastats/.ssh/meta_stats_deploy -N "" -C "metastats-deploy"
+sudo cat /home/metastats/.ssh/meta_stats_deploy.pub
+```
+
+将输出的公钥添加到 GitHub 仓库 **Settings → Deploy keys → Add deploy key**（**不要**勾选 Allow write access，保持只读）。
+
+在 VPS 上配置 SSH 使用该密钥并克隆仓库：
+
+```bash
+sudo -u metastats bash -c 'cat <<EOF > /home/metastats/.ssh/config
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile /home/metastats/.ssh/meta_stats_deploy
+  IdentitiesOnly yes
+EOF'
+sudo chmod 600 /home/metastats/.ssh/config
+
 sudo -u metastats git clone git@github.com:lishuai9584/meta-stats.git /opt/meta-stats
 cd /opt/meta-stats
 sudo -u metastats python3 -m venv /opt/meta-stats/.venv

@@ -199,6 +199,7 @@ def generate_report(
     snapshot_date: str,
     reports_dir: Path,
     extra_notes: dict[tuple[str, str], list[str]] | None = None,
+    website_ids: list[str] | None = None,
 ) -> ReportSummary:
     """Generate video_report_YYYY-MM-DD.csv, latest.csv, and README.md."""
     reports_dir.mkdir(parents=True, exist_ok=True)
@@ -326,9 +327,9 @@ def generate_report(
         site_visitors: int | None = None
         site_visits: int | None = None
         if utm_content:
-            start_d = pub_date_pac.isoformat() if pub_date_pac else "1970-01-01"
+            start_d = pub_date_pac.isoformat() if pub_date_pac else snapshot_date
             site_visitors, site_visits = store.get_umami_totals(
-                utm_content, start_d, snapshot_date
+                utm_content, start_d, snapshot_date, website_ids=website_ids
             )
 
         visit_rate: float | None = None

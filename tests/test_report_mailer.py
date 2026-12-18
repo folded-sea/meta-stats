@@ -88,26 +88,33 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
         },
     )
 
-    # Umami daily stats for open_a
-    store.upsert_umami_daily(
+    # Umami deduplicated cumulative range for open_a (and another website_id that should be filtered out)
+    store.upsert_umami_range(
         website_id="w1",
-        date="2026-12-16",
+        start_date="2026-12-15",
+        end_date="2026-12-17",
         utm_content="open_a",
-        visitors=10,
-        visits=12,
-        views=20,
+        visitors=25,
+        visits=30,
+        views=50,
     )
-    store.upsert_umami_daily(
-        website_id="w1",
-        date="2026-12-17",
+    store.upsert_umami_range(
+        website_id="w_other",
+        start_date="2026-12-15",
+        end_date="2026-12-17",
         utm_content="open_a",
-        visitors=15,
-        visits=18,
-        views=30,
+        visitors=999,
+        visits=999,
+        views=999,
     )
 
     reports_dir = tmp_path / "reports"
-    summary = generate_report(store, snapshot_date="2026-12-17", reports_dir=reports_dir)
+    summary = generate_report(
+        store,
+        snapshot_date="2026-12-17",
+        reports_dir=reports_dir,
+        website_ids=["w1"],
+    )
     assert summary.csv_path.exists()
     assert summary.latest_path.exists()
     assert summary.readme_path.exists()

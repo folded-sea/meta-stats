@@ -6,8 +6,9 @@ import logging
 from typing import Any
 
 import pytest
+import requests
 
-from meta_stats.logging_utils import RedactingFilter, redact_text
+from meta_stats.logging_utils import RedactingFilter, RedactingFormatter, redact_text
 from meta_stats.meta_client import (
     MetaAPIError,
     MetaClient,
@@ -121,10 +122,13 @@ def test_rate_limit_80001_no_retry() -> None:
     assert len(session.calls) == 1  # Must not retry on 80001
 
 
-def test_usage_header_over_80_stops_collection() -> None:
+def test_usage_header_over_80_keeps_response_and_stops_next_call() -> None:
     header_val = '{"biz_1": [{"type": "pages", "call_count": 85, "total_cputime": 12, "total_time": 10}]}'
     session = FakeSession(
-        [FakeResponse({"data": []}, headers={"X-Business-Use-Case-Usage": header_val})]
+        [
+            FakeResponse({"data": [{"id": "saved"}]}, headers={"X-Business-Use-Case-Usage": header_val}),
+            FakeResponse({"data": []}),
+        ]
     )
     client = MetaClient(
         app_secret="sec",
@@ -132,9 +136,33 @@ def test_usage_header_over_80_stops_collection() -> None:
         session=session,  # type: ignore[arg-type]
         request_interval=0.0,
     )
+    res = client.get("page_1/video_reels")
+    assert res == {"data": [{"id": "saved"}]}
+    assert client.rate_limit_stopped is True
+
     with pytest.raises(MetaRateLimitError):
         client.get("page_1/video_reels")
-    assert client.rate_limit_stopped is True
+    assert len(session.calls) == 1
+
+
+def test_network_error_redacts_access_token() -> None:
+    class FailingSession:
+        def get(self, url: str, params: dict[str, Any] | None = None, timeout: float = 30.0) -> Any:
+            raise requests.ConnectionError(
+                f"Failed to connect to {url}?access_token=SECRET_NET_TOK_999"
+            )
+
+    client = MetaClient(
+        app_secret="sec",
+        default_token="SECRET_NET_TOK_999",
+        session=FailingSession(),  # type: ignore[arg-type]
+        request_interval=0.0,
+        retry_delays=(),
+    )
+    with pytest.raises(MetaAPIError) as exc_info:
+        client.get("me")
+    assert "SECRET_NET_TOK_999" not in str(exc_info.value)
+    assert "access_token=***" in str(exc_info.value)
 
 
 def test_http_5xx_retries_twice_then_succeeds() -> None:
@@ -177,6 +205,23 @@ def test_log_redacts_tokens_and_secrets(caplog: pytest.LogCaptureFixture) -> Non
     finally:
         caplog.handler.removeFilter(redactor)
 
-    assert fake_tok not in caplog.text
-    assert fake_secret not in caplog.text
-    assert "access_token=***" in caplog.text
+    # Also test RedactingFormatter redacting exception tracebacks
+    formatter = RedactingFormatter(redactor=redactor, fmt="%(levelname)s %(message)s")
+    try:
+        raise RuntimeError(f"boom {raw_url}")
+    except RuntimeError:
+        import sys
+
+        record = test_logger.makeRecord(
+            name="test_redaction",
+            level=logging.ERROR,
+            fn=__file__,
+            lno=1,
+            msg="Unhandled failure",
+            args=(),
+            exc_info=sys.exc_info(),
+        )
+    formatted_tb = formatter.format(record)
+    assert fake_tok not in formatted_tb
+    assert fake_secret not in formatted_tb
+    assert "access_token=***" in formatted_tb

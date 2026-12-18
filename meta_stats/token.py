@@ -104,14 +104,21 @@ def should_refresh_token(
     token_status: TokenStatus | None = None,
     now: datetime | None = None,
 ) -> bool:
-    """Return True if META_TOKEN_REFRESHED_AT is >= 30 days ago and token has an expiry."""
+    """Return True if the token should be refreshed.
+
+    - Non-expiring system user token (expires_at == 0): never refresh.
+    - If META_TOKEN_REFRESHED_AT is set: refresh once age >= 30 days.
+    - If META_TOKEN_REFRESHED_AT is empty/unparseable:
+      use debug_token's days_until_expiry <= 30 when available, otherwise treat as due.
+    """
     if token_status is not None and token_status.expires_at == 0:
-        # Non-expiring system user token does not need periodic exchange
         return False
 
     refreshed_dt = _parse_iso_dt(config.meta_token_refreshed_at)
     if refreshed_dt is None:
-        return False
+        if token_status is not None and token_status.days_until_expiry is not None:
+            return token_status.days_until_expiry <= REFRESH_INTERVAL_DAYS
+        return True
 
     now = now or datetime.now(timezone.utc)
     age_days = (now - refreshed_dt).total_seconds() / 86400.0

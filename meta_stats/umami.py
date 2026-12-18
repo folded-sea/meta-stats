@@ -1,4 +1,4 @@
-"""Umami analytics collector (daily utm_content breakdown)."""
+"""Umami analytics collector (daily and cumulative-range utm_content breakdown)."""
 
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ class UmamiError(Exception):
     """Raised when Umami API requests fail."""
 
 
-def _pacific_day_utc_bounds(day: date) -> tuple[str, str]:
-    """Return ISO-8601 UTC start/end timestamps for a calendar day in Pacific Time."""
-    start_local = datetime.combine(day, time.min, tzinfo=PACIFIC_TZ)
-    end_local = datetime.combine(day, time(23, 59, 59, 999000), tzinfo=PACIFIC_TZ)
+def _pacific_range_utc_bounds(start_day: date, end_day: date) -> tuple[str, str]:
+    """Return ISO-8601 UTC start/end timestamps for an inclusive Pacific date range."""
+    start_local = datetime.combine(start_day, time.min, tzinfo=PACIFIC_TZ)
+    end_local = datetime.combine(end_day, time(23, 59, 59, 999000), tzinfo=PACIFIC_TZ)
     start_utc = start_local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     end_utc = end_local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.999Z")
     return start_utc, end_utc
@@ -34,13 +34,15 @@ def fetch_umami_breakdown(
     umami_url: str,
     api_key: str,
     website_id: str,
-    day: date,
+    start_day: date,
+    end_day: date | None = None,
     session: requests.Session | None = None,
     timeout: float = 30.0,
 ) -> list[dict[str, Any]]:
-    """Call POST /api/reports/breakdown for utmContent on a single Pacific calendar day."""
+    """Call POST /api/reports/breakdown with startDate/endDate inside parameters."""
     sess = session or requests.Session()
-    start_utc, end_utc = _pacific_day_utc_bounds(day)
+    effective_end = end_day or start_day
+    start_utc, end_utc = _pacific_range_utc_bounds(start_day, effective_end)
     url = f"{umami_url.rstrip('/')}/api/reports/breakdown"
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -49,11 +51,9 @@ def fetch_umami_breakdown(
     }
     payload = {
         "websiteId": website_id,
-        "dateRange": {
+        "parameters": {
             "startDate": start_utc,
             "endDate": end_utc,
-        },
-        "parameters": {
             "fields": ["utmContent"],
         },
     }
@@ -80,6 +80,26 @@ def fetch_umami_breakdown(
     return []
 
 
+def _extract_utm_row(item: dict[str, Any]) -> tuple[str, int | None, int | None, int | None] | None:
+    utm_content = str(
+        item.get("utmContent")
+        or item.get("utm_content")
+        or item.get("x")
+        or ""
+    ).strip()
+    if not utm_content:
+        return None
+    visitors = item.get("visitors")
+    visits = item.get("visits")
+    views = item.get("views")
+    return (
+        utm_content,
+        int(visitors) if visitors is not None else None,
+        int(visits) if visits is not None else None,
+        int(views) if views is not None else None,
+    )
+
+
 def collect_umami_daily(
     store: Store,
     *,
@@ -90,7 +110,7 @@ def collect_umami_daily(
     include_yesterday: bool = True,
     session: requests.Session | None = None,
 ) -> int:
-    """Collect daily utm_content stats for all configured Umami websites."""
+    """Collect daily utm_content snapshots for all configured Umami websites."""
     target_day = date.fromisoformat(snapshot_date)
     days = [target_day - timedelta(days=1), target_day] if include_yesterday else [target_day]
 
@@ -102,29 +122,68 @@ def collect_umami_daily(
                 umami_url=umami_url,
                 api_key=api_key,
                 website_id=website_id,
-                day=day,
+                start_day=day,
+                end_day=day,
                 session=session,
             )
             for item in entries:
-                utm_content = str(
-                    item.get("utmContent")
-                    or item.get("utm_content")
-                    or item.get("x")
-                    or ""
-                ).strip()
-                if not utm_content:
+                parsed = _extract_utm_row(item)
+                if parsed is None:
                     continue
-
-                visitors = item.get("visitors")
-                visits = item.get("visits")
-                views = item.get("views")
+                utm_content, visitors, visits, views = parsed
                 store.upsert_umami_daily(
                     website_id=website_id,
                     date=day_str,
                     utm_content=utm_content,
-                    visitors=int(visitors) if visitors is not None else None,
-                    visits=int(visits) if visits is not None else None,
-                    views=int(views) if views is not None else None,
+                    visitors=visitors,
+                    visits=visits,
+                    views=views,
+                )
+                rows_saved += 1
+
+    return rows_saved
+
+
+def collect_umami_cumulative(
+    store: Store,
+    *,
+    umami_url: str,
+    api_key: str,
+    website_ids: list[str],
+    start_dates: set[str],
+    snapshot_date: str,
+    session: requests.Session | None = None,
+) -> int:
+    """Query exact deduplicated breakdown over [start_date -> snapshot_date] per website."""
+    end_day = date.fromisoformat(snapshot_date)
+    rows_saved = 0
+
+    for start_str in sorted(start_dates):
+        start_day = date.fromisoformat(start_str)
+        if start_day > end_day:
+            start_day = end_day
+        for website_id in website_ids:
+            entries = fetch_umami_breakdown(
+                umami_url=umami_url,
+                api_key=api_key,
+                website_id=website_id,
+                start_day=start_day,
+                end_day=end_day,
+                session=session,
+            )
+            for item in entries:
+                parsed = _extract_utm_row(item)
+                if parsed is None:
+                    continue
+                utm_content, visitors, visits, views = parsed
+                store.upsert_umami_range(
+                    website_id=website_id,
+                    start_date=start_day.isoformat(),
+                    end_date=snapshot_date,
+                    utm_content=utm_content,
+                    visitors=visitors,
+                    visits=visits,
+                    views=views,
                 )
                 rows_saved += 1
 

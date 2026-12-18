@@ -122,6 +122,55 @@ def test_refresh_token_updates_env_file_preserving_mode_600(tmp_path: Path) -> N
     assert reloaded["META_TOKEN_REFRESHED_AT"] == "2026-12-17T12:00:00Z"
 
 
+def test_should_refresh_when_refreshed_at_empty() -> None:
+    from meta_stats.token import TokenStatus
+
+    cfg = load_config_minimal()
+    cfg.meta_token_refreshed_at = ""
+
+    # No token_status -> treat empty META_TOKEN_REFRESHED_AT as due
+    assert should_refresh_token(cfg) is True
+
+    # Expiring in 20 days (<= 30) -> due
+    status_soon = TokenStatus(
+        is_valid=True,
+        expires_at=1800000000,
+        data_access_expires_at=0,
+        days_until_expiry=20.0,
+        days_until_data_access_expiry=None,
+        scopes=[],
+        token_type="SYSTEM_USER",
+        alerts=[],
+    )
+    assert should_refresh_token(cfg, token_status=status_soon) is True
+
+    # Expiring in 50 days (> 30) -> not yet due
+    status_fresh = TokenStatus(
+        is_valid=True,
+        expires_at=1800000000,
+        data_access_expires_at=0,
+        days_until_expiry=50.0,
+        days_until_data_access_expiry=None,
+        scopes=[],
+        token_type="SYSTEM_USER",
+        alerts=[],
+    )
+    assert should_refresh_token(cfg, token_status=status_fresh) is False
+
+    # Non-expiring token (expires_at == 0) -> never refresh
+    status_never = TokenStatus(
+        is_valid=True,
+        expires_at=0,
+        data_access_expires_at=0,
+        days_until_expiry=None,
+        days_until_data_access_expiry=None,
+        scopes=[],
+        token_type="SYSTEM_USER",
+        alerts=[],
+    )
+    assert should_refresh_token(cfg, token_status=status_never) is False
+
+
 def load_config_minimal() -> Any:
     from meta_stats.config import Config
 

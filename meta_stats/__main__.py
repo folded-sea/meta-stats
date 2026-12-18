@@ -22,7 +22,7 @@ from meta_stats.config import (
     ConfigError,
     load_config,
 )
-from meta_stats.logging_utils import setup_logging
+from meta_stats.logging_utils import redact_text, setup_logging
 from meta_stats.mailer import send_alert_email, send_daily_report_email
 from meta_stats.meta_client import (
     MetaAPIError,
@@ -39,7 +39,7 @@ from meta_stats.token import (
     resolve_page_and_ig,
     should_refresh_token,
 )
-from meta_stats.umami import UmamiError, collect_umami_daily
+from meta_stats.umami import UmamiError, collect_umami_cumulative, collect_umami_daily
 
 logger = logging.getLogger(__name__)
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
@@ -108,6 +108,10 @@ def cmd_check_token(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     setup_logging(log_file=None)
     snapshot_date = args.date or _pacific_today()
+    website_ids: list[str] | None = None
+    if args.config and args.config.exists():
+        cfg = load_config(args.config, required_keys=())
+        website_ids = cfg.umami_website_ids or None
     with Store(args.db) as store:
         if args.utm_map and args.utm_map.exists():
             store.import_utm_map(args.utm_map)
@@ -115,6 +119,7 @@ def cmd_report(args: argparse.Namespace) -> int:
             store,
             snapshot_date=snapshot_date,
             reports_dir=args.reports_dir,
+            website_ids=website_ids,
         )
     logger.info(
         "Generated report %s (%d videos: FB=%d, IG=%d)",
@@ -240,15 +245,16 @@ def cmd_once(args: argparse.Namespace) -> int:
             errors.append(msg)
         except Exception as exc:
             fatal_error = True
-            msg = f"Unexpected error during Meta collection: {exc}"
-            logger.exception(msg)
+            safe_exc = redact_text(str(exc), secrets=redactor.secrets)
+            msg = f"Unexpected error during Meta collection: {safe_exc}"
+            logger.exception("Unexpected error during Meta collection")
             errors.append(msg)
 
         # Import UTM mapping (best-effort)
         if args.utm_map and args.utm_map.exists():
             store.import_utm_map(args.utm_map)
 
-        # Collect Umami daily stats (never blocks Meta data)
+        # Collect Umami daily snapshots + cumulative publish->report ranges (never blocks Meta data)
         if not fatal_error:
             try:
                 umami_rows = collect_umami_daily(
@@ -258,15 +264,47 @@ def cmd_once(args: argparse.Namespace) -> int:
                     website_ids=config.umami_website_ids,
                     snapshot_date=snapshot_date,
                 )
-                logger.info("Collected %d Umami daily rows", umami_rows)
+                utm_start_dates: set[str] = set()
+                for video in store.get_all_videos():
+                    if not video["utm_content"]:
+                        continue
+                    pub_raw = video["published_at"]
+                    if pub_raw:
+                        text = str(pub_raw).strip()
+                        if text.endswith("Z"):
+                            text = text[:-1] + "+00:00"
+                        try:
+                            pub_pac = datetime.fromisoformat(text).astimezone(PACIFIC_TZ)
+                            utm_start_dates.add(pub_pac.date().isoformat())
+                            continue
+                        except ValueError:
+                            pass
+                    utm_start_dates.add(snapshot_date)
+
+                range_rows = 0
+                if utm_start_dates:
+                    range_rows = collect_umami_cumulative(
+                        store,
+                        umami_url=config.umami_url,
+                        api_key=config.umami_api_key,
+                        website_ids=config.umami_website_ids,
+                        start_dates=utm_start_dates,
+                        snapshot_date=snapshot_date,
+                    )
+                logger.info(
+                    "Collected %d Umami daily rows and %d cumulative range rows",
+                    umami_rows,
+                    range_rows,
+                )
             except UmamiError as exc:
                 umami_failed = True
-                msg = f"umami_error: {exc}"
-                logger.error("Umami collection failed: %s", exc)
+                safe_exc = redact_text(str(exc), secrets=redactor.secrets)
+                msg = f"umami_error: {safe_exc}"
+                logger.error("Umami collection failed: %s", safe_exc)
                 errors.append(msg)
                 # Alert #6: Umami failed 2 consecutive days
                 if store.previous_run_had_umami_failure(run_id):
-                    alerts.append(f"Umami API failed for 2 consecutive runs: {exc}")
+                    alerts.append(f"Umami API failed for 2 consecutive runs: {safe_exc}")
 
         # Always generate report if we didn't crash fatally before collecting
         summary = None
@@ -276,10 +314,12 @@ def cmd_once(args: argparse.Namespace) -> int:
                 snapshot_date=snapshot_date,
                 reports_dir=args.reports_dir,
                 extra_notes=extra_notes,
+                website_ids=config.umami_website_ids or None,
             )
 
         status = "failed" if fatal_error else "success"
-        error_summary = "; ".join(errors)[:1000] if errors else None
+        safe_errors = [redact_text(e, secrets=redactor.secrets) for e in errors]
+        error_summary = "; ".join(safe_errors)[:1000] if safe_errors else None
         store.finish_run(
             run_id,
             status=status,

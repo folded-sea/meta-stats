@@ -11,7 +11,7 @@ from meta_stats.collect_fb import collect_fb_reels
 from meta_stats.collect_ig import collect_ig_reels
 from meta_stats.meta_client import MetaAPIError, MetaClient
 from meta_stats.store import Store
-from meta_stats.umami import collect_umami_daily
+from meta_stats.umami import collect_umami_cumulative, collect_umami_daily
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -147,7 +147,7 @@ def test_ig_empty_values_stored_as_null_and_single_metric_error_isolated(tmp_pat
     store.close()
 
 
-def test_umami_daily_collection_and_idempotency(tmp_path: Path) -> None:
+def test_umami_payload_format_and_cumulative_website_filtering(tmp_path: Path) -> None:
     breakdown = _load_fixture("umami_breakdown.json")
 
     class FakeUmamiResp:
@@ -178,8 +178,15 @@ def test_umami_daily_collection_and_idempotency(tmp_path: Path) -> None:
         session=session,  # type: ignore[arg-type]
     )
     assert rows == 2
-    assert session.posts[0]["headers"]["Authorization"] == "Bearer umami_key_test"
-    assert session.posts[0]["json"]["parameters"]["fields"] == ["utmContent"]
+    sent = session.posts[0]
+    assert sent["headers"]["Authorization"] == "Bearer umami_key_test"
+    # Verify exact Umami breakdownReportSchema payload structure
+    body = sent["json"]
+    assert body["websiteId"] == "site_1"
+    assert "dateRange" not in body
+    assert body["parameters"]["fields"] == ["utmContent"]
+    assert body["parameters"]["startDate"].endswith("Z")
+    assert body["parameters"]["endDate"].endswith("Z")
 
     # Re-run same day -> upsert without duplicates
     collect_umami_daily(
@@ -193,7 +200,22 @@ def test_umami_daily_collection_and_idempotency(tmp_path: Path) -> None:
     )
     total_rows = store.conn.execute("SELECT COUNT(*) FROM umami_daily").fetchone()[0]
     assert total_rows == 2
-    visitors, visits = store.get_umami_totals("open_a", "2026-12-15", "2026-12-17")
+
+    # Cumulative range query across publish_date -> snapshot_date (deduplicated visitors)
+    range_rows = collect_umami_cumulative(
+        store,
+        umami_url="https://umami.example.invalid",
+        api_key="umami_key_test",
+        website_ids=["site_1", "site_other"],
+        start_dates={"2026-12-15"},
+        snapshot_date="2026-12-17",
+        session=session,  # type: ignore[arg-type]
+    )
+    assert range_rows == 4
+    # Filtering by website_ids=["site_1"] must exclude site_other
+    visitors, visits = store.get_umami_totals(
+        "open_a", "2026-12-15", "2026-12-17", website_ids=["site_1"]
+    )
     assert visitors == 32
     assert visits == 40
     store.close()

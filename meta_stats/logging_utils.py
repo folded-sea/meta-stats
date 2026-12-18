@@ -29,25 +29,42 @@ def redact_text(text: str, secrets: Iterable[str] = ()) -> str:
 
 
 class RedactingFilter(logging.Filter):
-    """Logging filter that redacts tokens and secrets from every log record."""
+    """Logging filter that redacts tokens and secrets from log records."""
 
     def __init__(self, secrets: Iterable[str] = ()) -> None:
         super().__init__()
-        self._secrets: list[str] = [s for s in secrets if s]
+        self.secrets: list[str] = [s for s in secrets if s]
 
     def add_secrets(self, secrets: Iterable[str]) -> None:
         for s in secrets:
-            if s and s not in self._secrets:
-                self._secrets.append(s)
+            if s and s not in self.secrets:
+                self.secrets.append(s)
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        redacted = redact_text(message, self._secrets)
+        redacted = redact_text(message, self.secrets)
         record.msg = redacted
         record.args = ()
         if record.exc_text:
-            record.exc_text = redact_text(record.exc_text, self._secrets)
+            record.exc_text = redact_text(record.exc_text, self.secrets)
         return True
+
+
+class RedactingFormatter(logging.Formatter):
+    """Formatter that redacts the entire formatted output, including tracebacks."""
+
+    def __init__(
+        self,
+        redactor: RedactingFilter,
+        fmt: str | None = None,
+        datefmt: str | None = None,
+    ) -> None:
+        super().__init__(fmt=fmt, datefmt=datefmt)
+        self._redactor = redactor
+
+    def format(self, record: logging.LogRecord) -> str:
+        formatted = super().format(record)
+        return redact_text(formatted, self._redactor.secrets)
 
 
 def setup_logging(
@@ -59,12 +76,12 @@ def setup_logging(
     root = logging.getLogger()
     root.setLevel(level)
 
-    # Clear existing handlers to avoid duplicates when called multiple times
     for handler in list(root.handlers):
         root.removeHandler(handler)
 
     redactor = RedactingFilter(secrets=secrets)
-    formatter = logging.Formatter(
+    formatter = RedactingFormatter(
+        redactor=redactor,
         fmt="%(asctime)s %(levelname)s [%(name)s] %(message)s",
         datefmt="%Y-%m-%dT%H:%M:%S%z",
     )

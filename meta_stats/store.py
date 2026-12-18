@@ -238,6 +238,31 @@ class Store:
         )
         self.conn.commit()
 
+    def upsert_umami_range(
+        self,
+        *,
+        website_id: str,
+        start_date: str,
+        end_date: str,
+        utm_content: str,
+        visitors: int | None,
+        visits: int | None,
+        views: int | None,
+    ) -> None:
+        self.conn.execute(
+            """
+            INSERT INTO umami_range (
+                website_id, start_date, end_date, utm_content, visitors, visits, views
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(website_id, start_date, end_date, utm_content) DO UPDATE SET
+                visitors = excluded.visitors,
+                visits = excluded.visits,
+                views = excluded.views
+            """,
+            (website_id, start_date, end_date, utm_content, visitors, visits, views),
+        )
+        self.conn.commit()
+
     def start_run(self, started_at: str | None = None) -> int:
         ts = started_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         cur = self.conn.execute(
@@ -341,18 +366,40 @@ class Store:
         return result
 
     def get_umami_totals(
-        self, utm_content: str, start_date: str, end_date: str
+        self,
+        utm_content: str,
+        start_date: str,
+        end_date: str,
+        website_ids: list[str] | None = None,
     ) -> tuple[int | None, int | None]:
-        row = self.conn.execute(
-            """
-            SELECT
-                SUM(visitors) AS total_visitors,
-                SUM(visits) AS total_visits
-            FROM umami_daily
-            WHERE utm_content = ? AND date >= ? AND date <= ?
-            """,
-            (utm_content, start_date, end_date),
-        ).fetchone()
+        """Return deduplicated cumulative (visitors, visits) from umami_range filtered by website_id."""
+        if website_ids:
+            placeholders = ",".join("?" for _ in website_ids)
+            row = self.conn.execute(
+                f"""
+                SELECT
+                    SUM(visitors) AS total_visitors,
+                    SUM(visits) AS total_visits
+                FROM umami_range
+                WHERE utm_content = ?
+                  AND start_date = ?
+                  AND end_date = ?
+                  AND website_id IN ({placeholders})
+                """,
+                (utm_content, start_date, end_date, *website_ids),
+            ).fetchone()
+        else:
+            row = self.conn.execute(
+                """
+                SELECT
+                    SUM(visitors) AS total_visitors,
+                    SUM(visits) AS total_visits
+                FROM umami_range
+                WHERE utm_content = ? AND start_date = ? AND end_date = ?
+                """,
+                (utm_content, start_date, end_date),
+            ).fetchone()
+
         if not row:
             return None, None
         visitors = int(row["total_visitors"]) if row["total_visitors"] is not None else None

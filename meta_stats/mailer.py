@@ -7,7 +7,6 @@ import smtplib
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
-from typing import Any
 
 from meta_stats.config import Config
 from meta_stats.logging_utils import redact_text

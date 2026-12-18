@@ -136,8 +136,10 @@ class MetaClient:
             )
             if buc_pct > self.usage_stop_threshold:
                 self.rate_limit_stopped = True
-                raise MetaRateLimitError(
-                    f"X-Business-Use-Case-Usage reached {buc_pct:.1f}% (> {self.usage_stop_threshold}%)"
+                logger.warning(
+                    "X-Business-Use-Case-Usage reached %.1f%% (> %.1f%%); will stop before next request",
+                    buc_pct,
+                    self.usage_stop_threshold,
                 )
 
         if app_header:
@@ -146,8 +148,10 @@ class MetaClient:
             logger.info("Meta X-App-Usage max=%.1f%% raw=%s", app_pct, app_header)
             if app_pct > self.usage_stop_threshold:
                 self.rate_limit_stopped = True
-                raise MetaRateLimitError(
-                    f"X-App-Usage reached {app_pct:.1f}% (> {self.usage_stop_threshold}%)"
+                logger.warning(
+                    "X-App-Usage reached %.1f%% (> %.1f%%); will stop before next request",
+                    app_pct,
+                    self.usage_stop_threshold,
                 )
 
     def get(
@@ -200,7 +204,11 @@ class MetaClient:
                     )
                     time.sleep(delay)
                     continue
-                raise MetaAPIError(f"Network error after retries: {exc}") from exc
+                safe_exc = redact_text(
+                    str(exc),
+                    secrets=[self.app_secret, self.default_token, token or ""],
+                )
+                raise MetaAPIError(f"Network error after retries: {safe_exc}") from None
 
             if response.status_code >= 500:
                 if attempt < len(self.retry_delays):

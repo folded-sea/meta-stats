@@ -197,6 +197,11 @@ def collect_fb_reels(
         if not video_id:
             continue
 
+        # Fast-skip reels whose updated_time is already older than the 90-day cutoff
+        updated_dt = _parse_meta_time(reel.get("updated_time"))
+        if updated_dt and updated_dt < cutoff:
+            continue
+
         try:
             detail = client.get(
                 video_id,
