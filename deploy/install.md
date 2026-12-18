@@ -25,7 +25,11 @@
 > 2. 调 `GET https://graph.facebook.com/v27.0/oauth/access_token?grant_type=fb_exchange_token&client_id=<APP_ID>&client_secret=<APP_SECRET>&fb_exchange_token=<SHORT_TOKEN>` 换取 60 天长期用户令牌。
 > 3. 调 `GET https://graph.facebook.com/v27.0/me/accounts?access_token=<LONG_TOKEN>` 获取 Folded Sea 的主页令牌填入 `META_TOKEN`。
 
-### 2. Umami 只读 API key
+### 2. 可选：网站访客（Umami 只读 API key）
+
+如果不配置 `UMAMI_URL`、`UMAMI_API_KEY`、`UMAMI_WEBSITE_IDS`（三项全留空），脚本会自动跳过 Umami 采集，CSV 中的 `site_visitors`、`site_visits`、`visit_rate` 留空。若只填其中一部分，启动时会报配置错误。
+
+如需关联网站访客数：
 
 1. 在 Umami 后台新建一个**只读账号**（不要使用管理员账号），在「设置 → API keys」中生成 API key。
 2. 开工前可用 `curl` 核对当前 Umami 版本的 breakdown 接口是否可用：
@@ -112,11 +116,8 @@ sudo -u metastats nano /etc/meta-stats/config.env
 - `META_TOKEN_REFRESHED_AT`：首次填入当前 UTC 时间（例如 `2026-12-17T00:00:00Z`），脚本会在满 30 天时自动续期并更新该字段。
 - `FB_PAGE_ID`：Folded Sea 的 Facebook Page ID。
 - `IG_USER_ID`：可留空，脚本会自动通过 `GET /{FB_PAGE_ID}?fields=instagram_business_account` 读取。
-- `UMAMI_URL`：Umami 站点地址（例如 `https://s.foldedsea.com`）。
-- `UMAMI_API_KEY`：只读账号 API key。
-- `UMAMI_WEBSITE_IDS`：逗号分隔的 website ID 列表。
-- `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `MAIL_FROM` / `MAIL_TO`：告警与每日报告邮件配置。
-- `REPORT_EMAIL`：`on`（每天发送带 CSV 附件的报告邮件）或 `off`（仅保留 VPS 上的 CSV）。
+- `UMAMI_URL` / `UMAMI_API_KEY` / `UMAMI_WEBSITE_IDS`：**可选**，三项全填时启用 Umami 网站访客统计，全留空则跳过。
+- `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `MAIL_FROM` / `MAIL_TO` / `REPORT_EMAIL`：**可选**，不配时告警仅写日志、日报不发邮件（CSV 照常生成）；配置后 `REPORT_EMAIL=on` 每天发送带 CSV 附件的报告邮件。
 
 确认权限：
 
@@ -170,5 +171,103 @@ sudo crontab -l -u metastats
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
+ruff check .
 python -m pytest
 ```
+
+---
+
+## 六、部署只读 MCP 服务（供 Claude 自定义连接器使用）
+
+MCP 服务以独立系统用户 `mcpstats` 运行，仅只读访问 `/var/lib/meta-stats/stats.db`，无法读取 `/etc/meta-stats/config.env`（拿不到 Meta token）。
+
+### 1. 创建 `mcpstats` 用户与目录权限
+
+```bash
+sudo useradd --system --create-home --shell /bin/bash mcpstats
+sudo usermod -aG metastats mcpstats
+
+# 允许 mcpstats 只读访问 stats.db，同时禁止访问 /etc/meta-stats/config.env
+sudo chmod 750 /var/lib/meta-stats
+sudo chmod 640 /var/lib/meta-stats/stats.db
+sudo chmod 700 /etc/meta-stats
+
+# 创建 MCP 专用目录（存放 auth.db、配置与日志）
+sudo mkdir -p /var/lib/meta-stats-mcp /var/log/meta-stats-mcp /etc/meta-stats-mcp
+sudo chown -R mcpstats:mcpstats /var/lib/meta-stats-mcp /var/log/meta-stats-mcp /etc/meta-stats-mcp
+sudo chmod 700 /var/lib/meta-stats-mcp /etc/meta-stats-mcp
+```
+
+确认权限隔离：
+
+```bash
+sudo -u mcpstats cat /etc/meta-stats/config.env
+# 应报：Permission denied
+```
+
+### 2. 创建 MCP 独立虚拟环境
+
+```bash
+sudo -u mcpstats python3 -m venv /opt/meta-stats/.venv-mcp
+sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/pip install --upgrade pip
+sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/pip install -r /opt/meta-stats/requirements-mcp.txt
+```
+
+### 3. 配置 `/etc/meta-stats-mcp/config.env`
+
+```bash
+# 生成 scrypt 密码哈希（不会明文保存密码）
+/opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp hash-password
+
+# 可选：生成 TOTP 密钥（推荐开启，扫码加入验证器 App）
+/opt/meta-stats/.venv-mcp/bin/python -c "import pyotp; print(pyotp.random_base32())"
+
+sudo -u mcpstats cp /opt/meta-stats/config.mcp.env.example /etc/meta-stats-mcp/config.env
+sudo chmod 600 /etc/meta-stats-mcp/config.env
+sudo -u mcpstats nano /etc/meta-stats-mcp/config.env
+```
+
+填入 `MCP_DOMAIN`（仅子域名，不含 `https://`）、`MCP_PASSWORD_HASH`，以及可选的 `MCP_TOTP_SECRET`。
+
+### 4. 安装并启动 systemd 服务
+
+```bash
+sudo cp /opt/meta-stats/deploy/meta-stats-mcp.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now meta-stats-mcp
+sudo systemctl status meta-stats-mcp
+ss -ltnp | grep 8787
+# 应仅监听 127.0.0.1:8787
+```
+
+### 5. 配置 HTTPS 反向代理（二选一）
+
+先确认 80/443 当前被谁占用：`sudo ss -ltnp | grep -E ':80|:443'`，不要让两个代理抢端口。
+
+- **已有 nginx + certbot**：参考 `deploy/nginx-mcp.conf.example` 新建站点配置，替换 `<YOUR_MCP_SUBDOMAIN>`，重载 nginx 后执行 `sudo certbot --nginx -d <YOUR_MCP_SUBDOMAIN>`。
+- **没有现成代理（Caddy）**：参考 `deploy/Caddyfile.example`，自动签发与续期证书。
+
+### 6. 上线前验证与 Claude 连接
+
+```bash
+# 1. 验证 401 与 WWW-Authenticate resource_metadata 头
+curl -si https://<YOUR_MCP_SUBDOMAIN>/mcp
+
+# 2. 验证 OAuth 元数据端点
+curl -s https://<YOUR_MCP_SUBDOMAIN>/.well-known/oauth-protected-resource/mcp
+curl -s https://<YOUR_MCP_SUBDOMAIN>/.well-known/oauth-authorization-server
+```
+
+在 Claude 中添加连接器：
+1. 打开 **Customize → Connectors → Add custom connector**。
+2. URL 填 `https://<YOUR_MCP_SUBDOMAIN>/mcp`，Authentication 选 **Sign in now**，OAuth client 选 **Register automatically**（ID 和 secret 留空）。
+3. 点击 **Connect**，在登录页输入密码（及 6 位 TOTP 码）。
+
+### 7. 撤销所有令牌
+
+如需断开连接，在 Claude 中移除连接器，并在 VPS 上立即作废所有已签发令牌：
+
+```bash
+sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
+```
+

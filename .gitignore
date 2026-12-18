@@ -1,12 +1,15 @@
 *.env
 !config.env.example
+!config.mcp.env.example
 data/
 reports/
 .venv/
+.venv-mcp/
 venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 .idea/
 *.db
 *.sqlite

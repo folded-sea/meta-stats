@@ -1,0 +1,36 @@
+# Nginx reverse proxy example for meta-stats MCP server.
+# Replace <YOUR_MCP_SUBDOMAIN> with your chosen subdomain, then run:
+#   sudo certbot --nginx -d <YOUR_MCP_SUBDOMAIN>
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name <YOUR_MCP_SUBDOMAIN>;
+
+    location / {
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Optional extra IP restriction layer for Anthropic connector endpoints
+    # (Do NOT restrict /authorize or /login — opened by your own browser):
+    # location ~ ^/(mcp|token|register|\.well-known/) {
+    #     allow 160.79.104.0/21;
+    #     allow 153.61.216.0/21;
+    #     deny all;
+    #     proxy_pass http://127.0.0.1:8787;
+    #     proxy_http_version 1.1;
+    #     proxy_buffering off;
+    #     proxy_read_timeout 300s;
+    #     proxy_set_header Host $host;
+    #     proxy_set_header X-Real-IP $remote_addr;
+    #     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    #     proxy_set_header X-Forwarded-Proto $scheme;
+    # }
+}

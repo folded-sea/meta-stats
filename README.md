@@ -27,9 +27,9 @@ It runs once a day from cron, stores every snapshot in SQLite, and can email you
 - Linux server with Python 3.10+, `python3-venv`, `git` and `cron`
 - A Meta app, and a system user token (or a Page token) with `pages_show_list`, `pages_read_engagement`, `read_insights`, `instagram_basic`, `instagram_manage_insights`
 - A Facebook Page; an Instagram professional account linked to it (optional, for Instagram data)
-- A self-hosted Umami instance with an API key, and an SMTP account for email
+- Optional: a self-hosted Umami instance with an API key (for website visits), and an SMTP account (for email alerts and daily report emails)
 
-In the current version, the Umami and SMTP settings are required for `--once`.
+Umami and SMTP are both optional — leave them blank to collect Meta data and generate local CSV reports only.
 
 ## Quick start
 
@@ -66,9 +66,9 @@ All settings live in `config.env` (see [config.env.example](config.env.example))
 | `META_TOKEN_REFRESHED_AT` | UTC time the token was last issued, e.g. `2026-01-01T00:00:00Z`. Expiring tokens are renewed after 30 days and this value is updated. |
 | `FB_PAGE_ID` | Facebook Page ID |
 | `IG_USER_ID` | Instagram account ID; leave empty to read it from the Page |
-| `UMAMI_URL`, `UMAMI_API_KEY`, `UMAMI_WEBSITE_IDS` | Umami address, API key, comma-separated website IDs |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` | Email settings (STARTTLS, or SSL on port 465) |
-| `REPORT_EMAIL` | `on` to email the daily CSV, `off` to keep it on the server only |
+| `UMAMI_URL`, `UMAMI_API_KEY`, `UMAMI_WEBSITE_IDS` | **Optional**: Umami address, API key, comma-separated website IDs (set all three to enable, or leave all blank to skip) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` | **Optional**: email settings (STARTTLS, or SSL on port 465); leave blank to log alerts only |
+| `REPORT_EMAIL` | `on` to email the daily CSV (requires SMTP), `off` to keep it on the server only |
 
 To link videos to site visits, add rows to `utm_map.csv`: `platform,video_id_or_permalink,utm_content`, and use the same `utm_content` in the link you post with the video.
 
@@ -82,11 +82,24 @@ python -m meta_stats --check-token   # show token status and expiry
 
 Options: `--config`, `--db`, `--reports-dir`, `--utm-map`, `--log-file`, `--date YYYY-MM-DD`. Defaults point to `/etc/meta-stats`, `/var/lib/meta-stats` and `/var/log/meta-stats`.
 
+## Optional: Read-only MCP server
+
+`meta_stats.mcp` provides a standalone read-only remote MCP server (with built-in single-user OAuth 2.0 + DCR + PKCE) so Claude can query your local `stats.db` snapshots directly without ever touching Meta tokens or Umami.
+
+```bash
+python -m meta_stats.mcp hash-password   # generate scrypt hash for /etc/meta-stats-mcp/config.env
+python -m meta_stats.mcp serve           # run on 127.0.0.1:8787 behind nginx or Caddy
+python -m meta_stats.mcp revoke-all      # immediately revoke all issued OAuth tokens
+```
+
+See [deploy/install.md](deploy/install.md) for systemd, reverse-proxy, and Claude custom connector setup.
+
 ## Development
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+ruff check .
 python -m pytest
 ```
 

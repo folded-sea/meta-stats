@@ -162,8 +162,7 @@ def collect_umami_cumulative(
 
     for start_str in sorted(start_dates):
         start_day = date.fromisoformat(start_str)
-        if start_day > end_day:
-            start_day = end_day
+        start_day = min(start_day, end_day)
         for website_id in website_ids:
             entries = fetch_umami_breakdown(
                 umami_url=umami_url,

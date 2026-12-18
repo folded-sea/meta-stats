@@ -63,9 +63,7 @@ def send_alert_email(
     body = "Meta Stats detected the following alert(s):\n\n" + "\n".join(safe_lines) + "\n"
 
     if not config.smtp_host or not config.mail_from or not config.mail_to:
-        err = "SMTP configuration incomplete"
-        logger.error("Cannot send alert email: %s", err)
-        _write_alert_fallback(reports_dir, safe_subject, body, err)
+        logger.warning("SMTP not configured; logging alert only: %s | %s", safe_subject, "; ".join(safe_lines))
         return False
 
     msg = EmailMessage()
@@ -78,7 +76,7 @@ def send_alert_email(
         _send_smtp(config, msg)
         logger.info("Sent alert email: %s", safe_subject)
         return True
-    except Exception as exc:
+    except (smtplib.SMTPException, OSError) as exc:
         err = redact_text(str(exc), secrets=secrets)
         logger.error("Failed sending alert email (%s): %s", safe_subject, err)
         _write_alert_fallback(reports_dir, safe_subject, body, err)
@@ -123,8 +121,8 @@ def send_daily_report_email(
     reports_dir: Path,
 ) -> bool:
     """Send daily CSV report as an email attachment when REPORT_EMAIL=on."""
-    if not config.report_email:
-        logger.info("REPORT_EMAIL is off; skipping daily report email")
+    if not config.report_email or not config.smtp_host or not config.mail_from or not config.mail_to:
+        logger.info("Daily report email disabled or SMTP not configured; skipping")
         return False
 
     secrets = config.secret_values()
@@ -155,7 +153,7 @@ def send_daily_report_email(
         _send_smtp(config, msg)
         logger.info("Sent daily report email with attachment %s", summary.csv_path.name)
         return True
-    except Exception as exc:
+    except (smtplib.SMTPException, OSError) as exc:
         err = redact_text(str(exc), secrets=secrets)
         logger.error("Failed sending daily report email: %s", err)
         _write_alert_fallback(reports_dir, subject, body, err)

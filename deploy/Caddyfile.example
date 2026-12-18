@@ -1,0 +1,7 @@
+# Caddy reverse proxy example for meta-stats MCP server.
+# Replace <YOUR_MCP_SUBDOMAIN> with your chosen subdomain.
+# Caddy automatically issues and renews HTTPS certificates.
+
+<YOUR_MCP_SUBDOMAIN> {
+    reverse_proxy 127.0.0.1:8787
+}

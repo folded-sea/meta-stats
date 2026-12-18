@@ -165,7 +165,7 @@ class MetaClient:
         if self.rate_limit_stopped:
             raise MetaRateLimitError("Rate limit threshold already exceeded for this run")
 
-        if path.startswith("http://") or path.startswith("https://"):
+        if path.startswith(("http://", "https://")):
             url = path
         else:
             url = f"{GRAPH_BASE_URL}/{path.lstrip('/')}"

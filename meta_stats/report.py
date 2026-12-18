@@ -101,10 +101,10 @@ def _parse_utc(iso_str: str | None) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-def _fmt_int(value: float | int | None) -> str:
+def _fmt_int(value: float | None) -> str:
     if value is None:
         return ""
-    return str(int(round(value)))
+    return str(round(value))
 
 
 def _fmt_float(value: float | None, decimals: int = 2) -> str:
@@ -177,7 +177,7 @@ def _analyze_retention_graph(
     step_sec = (length_sec / num_intervals) if (length_sec and length_sec > 0) else 1.0
 
     # Retention around 3 seconds
-    idx_3s = min(len(values) - 1, max(0, int(round(3.0 / step_sec))))
+    idx_3s = min(len(values) - 1, max(0, round(3.0 / step_sec)))
     retention_3s = values[idx_3s]
 
     # Steepest drop between consecutive buckets
@@ -316,7 +316,7 @@ def generate_report(
                     "platform": platform,
                     "video_id": video_id,
                     "caption": str(video["caption"] or "")[:40],
-                    "plays_delta_1d": int(round(plays_delta_1d)),
+                    "plays_delta_1d": round(plays_delta_1d),
                 }
             )
 

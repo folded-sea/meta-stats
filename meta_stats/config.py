@@ -5,10 +5,9 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
-
 
 DEFAULT_CONFIG_PATH = Path("/etc/meta-stats/config.env")
 DEFAULT_DB_PATH = Path("/var/lib/meta-stats/stats.db")
@@ -21,17 +20,11 @@ REQUIRED_FOR_ONCE = (
     "META_APP_SECRET",
     "META_TOKEN",
     "FB_PAGE_ID",
-    "UMAMI_URL",
-    "UMAMI_API_KEY",
-    "UMAMI_WEBSITE_IDS",
-    "SMTP_HOST",
-    "SMTP_PORT",
-    "SMTP_USER",
-    "SMTP_PASSWORD",
-    "MAIL_FROM",
-    "MAIL_TO",
-    "REPORT_EMAIL",
 )
+
+UMAMI_KEYS = ("UMAMI_URL", "UMAMI_API_KEY", "UMAMI_WEBSITE_IDS")
+SMTP_REQUIRED_KEYS = ("SMTP_HOST", "MAIL_FROM", "MAIL_TO")
+SMTP_ANY_KEYS = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM", "MAIL_TO")
 
 REQUIRED_FOR_CHECK_TOKEN = (
     "META_APP_ID",
@@ -62,6 +55,8 @@ class Config:
     mail_from: str = ""
     mail_to: str = ""
     report_email: bool = False
+    umami_enabled: bool = False
+    smtp_enabled: bool = False
     config_path: Path | None = None
 
     def secret_values(self) -> list[str]:
@@ -115,6 +110,25 @@ def load_config(
             f"Missing required configuration keys in {path}: {', '.join(missing)}"
         )
 
+    # Umami is optional: either all 3 keys are set, or all 3 are empty.
+    umami_present = [key for key in UMAMI_KEYS if raw.get(key, "").strip()]
+    if 0 < len(umami_present) < len(UMAMI_KEYS):
+        umami_missing = [key for key in UMAMI_KEYS if key not in umami_present]
+        raise ConfigError(
+            f"Incomplete Umami configuration in {path}; missing: {', '.join(umami_missing)}"
+        )
+    umami_enabled = len(umami_present) == len(UMAMI_KEYS)
+
+    # SMTP is optional: if any SMTP/MAIL key is set, require SMTP_HOST, MAIL_FROM, MAIL_TO.
+    smtp_present = [key for key in SMTP_ANY_KEYS if raw.get(key, "").strip()]
+    if smtp_present:
+        smtp_missing = [key for key in SMTP_REQUIRED_KEYS if not raw.get(key, "").strip()]
+        if smtp_missing:
+            raise ConfigError(
+                f"Incomplete SMTP configuration in {path}; missing: {', '.join(smtp_missing)}"
+            )
+    smtp_enabled = bool(smtp_present)
+
     smtp_port_str = raw.get("SMTP_PORT", "").strip()
     smtp_port = 587
     if smtp_port_str:
@@ -151,7 +165,9 @@ def load_config(
         smtp_password=raw.get("SMTP_PASSWORD", "").strip(),
         mail_from=raw.get("MAIL_FROM", "").strip(),
         mail_to=raw.get("MAIL_TO", "").strip(),
-        report_email=(report_email_raw == "on"),
+        report_email=(smtp_enabled and report_email_raw == "on"),
+        umami_enabled=umami_enabled,
+        smtp_enabled=smtp_enabled,
         config_path=path,
     )
 

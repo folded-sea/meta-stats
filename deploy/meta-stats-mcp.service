@@ -1,0 +1,25 @@
+[Unit]
+Description=meta-stats Read-Only Remote MCP Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mcpstats
+Group=mcpstats
+WorkingDirectory=/opt/meta-stats
+Environment=META_STATS_MCP_CONFIG=/etc/meta-stats-mcp/config.env
+ExecStart=/opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp serve
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/var/lib/meta-stats /etc/meta-stats-mcp
+ReadWritePaths=/var/lib/meta-stats-mcp /var/log/meta-stats-mcp
+
+[Install]
+WantedBy=multi-user.target

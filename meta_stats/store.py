@@ -34,10 +34,10 @@ class Store:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> Store:
+    def __enter__(self) -> Store:  # noqa: PYI034
         return self
 
-    def __exit__(self, *exc_info: Any) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         self.close()
 
     def upsert_video(
@@ -181,7 +181,7 @@ class Store:
                     continue
 
                 video_id = raw_ref
-                if raw_ref.startswith("http://") or raw_ref.startswith("https://") or "/" in raw_ref:
+                if raw_ref.startswith(("http://", "https://")) or "/" in raw_ref:
                     normalized = raw_ref.rstrip("/")
                     match = self.conn.execute(
                         """

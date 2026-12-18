@@ -27,9 +27,9 @@
 - 一台 Linux 服务器，装有 Python 3.10+、`python3-venv`、`git`、`cron`
 - 一个 Meta 应用，以及系统用户令牌（或主页令牌），权限包括 `pages_show_list`、`pages_read_engagement`、`read_insights`、`instagram_basic`、`instagram_manage_insights`
 - 一个 Facebook 主页；如果要拉 Instagram 数据，还需要一个已绑定该主页的 Instagram 专业账号
-- 一个自建 Umami 和它的 API key，以及一个用来发邮件的 SMTP 账号
+- 可选：自建 Umami 及只读 API key（用于关联网站访客），以及用于发邮件的 SMTP 账号
 
-当前版本里，运行 `--once` 必须填好 Umami 和 SMTP 的配置。
+Umami 和 SMTP 均为可选配置：全留空时仅采集 Meta 数据并生成本地 CSV 报告，告警只写日志。
 
 ## 快速开始
 
@@ -66,9 +66,9 @@ sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
 | `META_TOKEN_REFRESHED_AT` | 令牌最近一次签发的 UTC 时间，例如 `2026-01-01T00:00:00Z`。会过期的令牌满 30 天自动续期，并更新这个值。 |
 | `FB_PAGE_ID` | Facebook 主页 ID |
 | `IG_USER_ID` | Instagram 账号 ID；留空时从主页自动读取 |
-| `UMAMI_URL`、`UMAMI_API_KEY`、`UMAMI_WEBSITE_IDS` | Umami 地址、API key、逗号分隔的网站 ID |
-| `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`、`MAIL_TO` | 邮件配置（STARTTLS，465 端口用 SSL） |
-| `REPORT_EMAIL` | `on` 每天发送 CSV 报告邮件，`off` 只把 CSV 留在服务器上 |
+| `UMAMI_URL`、`UMAMI_API_KEY`、`UMAMI_WEBSITE_IDS` | **可选**：Umami 地址、API key、逗号分隔的网站 ID（三项全填才启用，全留空跳过） |
+| `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`、`MAIL_TO` | **可选**：邮件配置（STARTTLS，465 端口用 SSL）；留空时告警只写日志 |
+| `REPORT_EMAIL` | `on` 每天发送 CSV 报告邮件（需配置 SMTP），`off` 只把 CSV 留在服务器上 |
 
 要把视频和网站访问对上，在 `utm_map.csv` 里加行：`platform,video_id_or_permalink,utm_content`，并在随视频发布的链接里用同一个 `utm_content`。
 
@@ -82,11 +82,24 @@ python -m meta_stats --check-token   # 查看令牌状态和到期时间
 
 其他参数：`--config`、`--db`、`--reports-dir`、`--utm-map`、`--log-file`、`--date YYYY-MM-DD`。默认路径在 `/etc/meta-stats`、`/var/lib/meta-stats` 和 `/var/log/meta-stats`。
 
+## 可选：只读 MCP 服务
+
+`meta_stats.mcp` 提供独立的只读远程 MCP 服务（自带单用户 OAuth 2.0 + DCR + PKCE），让 Claude 直接查询本地 `stats.db` 快照，不碰 Meta token 也不接 Umami。
+
+```bash
+python -m meta_stats.mcp hash-password   # 生成 scrypt 密码哈希填入 /etc/meta-stats-mcp/config.env
+python -m meta_stats.mcp serve           # 监听 127.0.0.1:8787，经 nginx 或 Caddy 提供 HTTPS
+python -m meta_stats.mcp revoke-all      # 一键作废所有已签发令牌
+```
+
+systemd 加固、反向代理与 Claude 添加自定义连接器的完整步骤见 [deploy/install.md](deploy/install.md)。
+
 ## 开发
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+ruff check .
 python -m pytest
 ```
 

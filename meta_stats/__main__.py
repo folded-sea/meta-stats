@@ -254,8 +254,8 @@ def cmd_once(args: argparse.Namespace) -> int:
         if args.utm_map and args.utm_map.exists():
             store.import_utm_map(args.utm_map)
 
-        # Collect Umami daily snapshots + cumulative publish->report ranges (never blocks Meta data)
-        if not fatal_error:
+        # Collect Umami daily snapshots + cumulative publish->report ranges (optional; never blocks Meta data)
+        if not fatal_error and config.umami_enabled:
             try:
                 umami_rows = collect_umami_daily(
                     store,
@@ -305,6 +305,8 @@ def cmd_once(args: argparse.Namespace) -> int:
                 # Alert #6: Umami failed 2 consecutive days
                 if store.previous_run_had_umami_failure(run_id):
                     alerts.append(f"Umami API failed for 2 consecutive runs: {safe_exc}")
+        elif not fatal_error:
+            logger.info("Umami not configured; skipping Umami collection")
 
         # Always generate report if we didn't crash fatally before collecting
         summary = None

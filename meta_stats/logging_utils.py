@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
-from typing import Iterable
-
 
 _SENSITIVE_PARAM_RE = re.compile(
-    r"((?:access_token|appsecret_proof|client_secret|input_token|fb_exchange_token)=)([^&\s\"']+)",
+    r"((?:access_token|refresh_token|appsecret_proof|client_secret|input_token|fb_exchange_token|code|password)=)([^&\s\"']+)",
     re.IGNORECASE,
 )
 _BEARER_RE = re.compile(r"(Bearer\s+)([A-Za-z0-9._\-]+)", re.IGNORECASE)

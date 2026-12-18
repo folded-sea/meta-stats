@@ -72,7 +72,7 @@ def _parse_meta_time(value: str | None) -> datetime | None:
 def _normalize_fb_permalink(permalink: str | None) -> str | None:
     if not permalink:
         return None
-    if permalink.startswith("http://") or permalink.startswith("https://"):
+    if permalink.startswith(("http://", "https://")):
         return permalink
     return f"https://www.facebook.com/{permalink.lstrip('/')}"
 

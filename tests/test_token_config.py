@@ -36,14 +36,15 @@ class StubMetaClient(MetaClient):
 
 
 def test_config_env_example_has_empty_values_and_no_emails() -> None:
-    example_path = REPO_ROOT / "config.env.example"
-    parsed = parse_env_file(example_path)
-    assert len(parsed) >= 15
-    for key, val in parsed.items():
-        assert val == "", f"config.env.example key {key} must have an empty value"
+    for filename in ("config.env.example", "config.mcp.env.example"):
+        example_path = REPO_ROOT / filename
+        parsed = parse_env_file(example_path)
+        assert len(parsed) >= 5
+        for key, val in parsed.items():
+            assert val == "", f"{filename} key {key} must have an empty value"
 
-    raw_text = example_path.read_text(encoding="utf-8")
-    assert re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", raw_text) is None
+        raw_text = example_path.read_text(encoding="utf-8")
+        assert re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", raw_text) is None
 
 
 def test_missing_config_keys_raises_clear_error(tmp_path: Path) -> None:
@@ -55,7 +56,6 @@ def test_missing_config_keys_raises_clear_error(tmp_path: Path) -> None:
     msg = str(exc_info.value)
     assert "META_APP_SECRET" in msg
     assert "FB_PAGE_ID" in msg
-    assert "MAIL_TO" in msg
 
 
 def test_check_token_alerts_on_invalid_and_expiring_soon() -> None:
@@ -82,26 +82,21 @@ def test_check_token_alerts_on_invalid_and_expiring_soon() -> None:
 def test_refresh_token_updates_env_file_preserving_mode_600(tmp_path: Path) -> None:
     cfg_file = tmp_path / "config.env"
     cfg_file.write_text(
-        "\n".join(
-            [
-                "META_APP_ID=app1",
-                "META_APP_SECRET=sec1",
-                "META_TOKEN=old_tok_val",
-                "META_TOKEN_REFRESHED_AT=2026-11-01T00:00:00Z",
-                "FB_PAGE_ID=page1",
-                "UMAMI_URL=https://umami.example.invalid",
-                "UMAMI_API_KEY=key1",
-                "UMAMI_WEBSITE_IDS=w1",
-                "SMTP_HOST=smtp.example.invalid",
-                "SMTP_PORT=587",
-                "SMTP_USER=user1",
-                "SMTP_PASSWORD=pass1",
-                "MAIL_FROM=from@example.invalid",
-                "MAIL_TO=to@example.invalid",
-                "REPORT_EMAIL=on",
-            ]
-        )
-        + "\n",
+        "META_APP_ID=app1\n"
+        "META_APP_SECRET=sec1\n"
+        "META_TOKEN=old_tok_val\n"
+        "META_TOKEN_REFRESHED_AT=2026-11-01T00:00:00Z\n"
+        "FB_PAGE_ID=page1\n"
+        "UMAMI_URL=https://umami.example.invalid\n"
+        "UMAMI_API_KEY=key1\n"
+        "UMAMI_WEBSITE_IDS=w1\n"
+        "SMTP_HOST=smtp.example.invalid\n"
+        "SMTP_PORT=587\n"
+        "SMTP_USER=user1\n"
+        "SMTP_PASSWORD=pass1\n"
+        "MAIL_FROM=from@example.invalid\n"
+        "MAIL_TO=to@example.invalid\n"
+        "REPORT_EMAIL=on\n",
         encoding="utf-8",
     )
     os.chmod(cfg_file, 0o600)
