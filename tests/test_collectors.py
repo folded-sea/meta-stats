@@ -1,0 +1,199 @@
+"""Tests for FB, IG, and Umami collectors + SQLite idempotency and NULL semantics."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from meta_stats.collect_fb import collect_fb_reels
+from meta_stats.collect_ig import collect_ig_reels
+from meta_stats.meta_client import MetaAPIError, MetaClient
+from meta_stats.store import Store
+from meta_stats.umami import collect_umami_daily
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+def _load_fixture(name: str) -> dict[str, Any]:
+    return json.loads((FIXTURES_DIR / name).read_text(encoding="utf-8"))
+
+
+class MockMetaClient(MetaClient):
+    """Subclasses MetaClient to dispatch canned responses by (path, params)."""
+
+    def __init__(self, handler: Any) -> None:
+        super().__init__(app_secret="sec", default_token="tok", request_interval=0.0)
+        self._handler = handler
+
+    def get(
+        self,
+        path: str,
+        params: dict[str, Any] | None = None,
+        access_token: str | None = None,
+        include_proof: bool = True,
+    ) -> dict[str, Any]:
+        self.request_count += 1
+        return self._handler(path, params or {}, access_token)
+
+
+def test_fb_collect_normal_and_idempotent_rerun(tmp_path: Path) -> None:
+    reels_list = _load_fixture("fb_video_reels.json")
+    video_detail = _load_fixture("fb_video_detail.json")
+    video_insights = _load_fixture("fb_video_insights.json")
+
+    def handler(path: str, params: dict[str, Any], _token: str | None) -> dict[str, Any]:
+        if path == "page_1/video_reels":
+            return reels_list
+        if path == "fb_vid_1001":
+            return video_detail
+        if path == "fb_vid_old_9999":
+            return {"id": "fb_vid_old_9999", "created_time": "2026-01-01T10:00:00+0000"}
+        if path == "fb_vid_1001/video_insights":
+            return video_insights
+        raise AssertionError(f"Unexpected path: {path}")
+
+    now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
+    store = Store(tmp_path / "stats.db")
+    client = MockMetaClient(handler)
+
+    res1 = collect_fb_reels(
+        client,
+        store,
+        page_id="page_1",
+        page_token="page_tok",
+        snapshot_date="2026-12-17",
+        now=now,
+    )
+    assert res1.videos_found == 1  # Old video beyond 90 days skipped
+    assert res1.videos_ok == 1
+    assert res1.videos_failed == 0
+
+    # Re-run on the same day -> must not create duplicate rows
+    res2 = collect_fb_reels(
+        client,
+        store,
+        page_id="page_1",
+        page_token="page_tok",
+        snapshot_date="2026-12-17",
+        now=now,
+    )
+    assert res2.videos_ok == 1
+
+    video_count = store.conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
+    snap_count = store.conn.execute(
+        "SELECT COUNT(*) FROM metric_snapshots WHERE snapshot_date = '2026-12-17'"
+    ).fetchone()[0]
+    assert video_count == 1
+    assert snap_count == 10  # Exactly 10 FB reel metrics, no duplicates
+
+    snaps = store.get_snapshots_for_date("2026-12-17")[("fb", "fb_vid_1001")]
+    assert snaps["blue_reels_play_count"]["value_num"] == 1200.0
+    assert snaps["fb_reels_total_plays"]["value_num"] == 1450.0
+    assert snaps["post_video_retention_graph"]["value_json"] is not None
+    store.close()
+
+
+def test_ig_empty_values_stored_as_null_and_single_metric_error_isolated(tmp_path: Path) -> None:
+    ig_media = _load_fixture("ig_media.json")
+
+    def handler(path: str, params: dict[str, Any], _token: str | None) -> dict[str, Any]:
+        if path == "ig_1/media":
+            return ig_media
+        if path == "ig_media_2001/insights":
+            metric = params.get("metric", "")
+            # Simulate batch failure on stable metrics to test per-metric fallback
+            if "," in metric:
+                raise MetaAPIError("Unsupported metric in batch", code=100)
+            if metric == "views":
+                return {"data": [{"name": "views", "values": [{"value": 850}]}]}
+            if metric == "reach":
+                return {"data": [{"name": "reach", "values": []}]}  # Empty -> NULL, NOT 0
+            if metric == "reels_skip_rate":
+                raise MetaAPIError("Metric not available", code=100)  # Single metric error
+            if metric == "facebook_views":
+                raise MetaAPIError("Not crossposted to FB", code=100)  # Risky metric error
+            if metric == "likes":
+                return {"data": [{"name": "likes", "values": [{"value": 45}]}]}
+            return {"data": [{"name": metric, "values": []}]}
+        raise AssertionError(f"Unexpected path: {path}")
+
+    now = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
+    store = Store(tmp_path / "stats.db")
+    client = MockMetaClient(handler)
+
+    res = collect_ig_reels(
+        client,
+        store,
+        ig_user_id="ig_1",
+        access_token="tok",
+        snapshot_date="2026-12-17",
+        now=now,
+    )
+    assert res.videos_found == 1  # FEED photo skipped
+    assert res.videos_ok == 1
+    assert res.videos_failed == 0
+
+    snaps = store.get_snapshots_for_date("2026-12-17")[("ig", "ig_media_2001")]
+    assert snaps["views"]["value_num"] == 850.0
+    assert snaps["likes"]["value_num"] == 45.0
+    # Empty response and errored metrics must be NULL, never 0
+    assert snaps["reach"]["value_num"] is None
+    assert snaps["reach"]["value_json"] is None
+    assert snaps["reels_skip_rate"]["value_num"] is None
+    assert snaps["facebook_views"]["value_num"] is None
+    assert "ig_media_2001" in res.video_notes
+    store.close()
+
+
+def test_umami_daily_collection_and_idempotency(tmp_path: Path) -> None:
+    breakdown = _load_fixture("umami_breakdown.json")
+
+    class FakeUmamiResp:
+        status_code = 200
+        text = ""
+
+        def json(self) -> Any:
+            return breakdown
+
+    class FakeUmamiSession:
+        def __init__(self) -> None:
+            self.posts: list[dict[str, Any]] = []
+
+        def post(self, url: str, json: Any = None, headers: Any = None, timeout: float = 30.0) -> Any:
+            self.posts.append({"url": url, "json": json, "headers": headers})
+            return FakeUmamiResp()
+
+    store = Store(tmp_path / "stats.db")
+    session = FakeUmamiSession()
+
+    rows = collect_umami_daily(
+        store,
+        umami_url="https://umami.example.invalid",
+        api_key="umami_key_test",
+        website_ids=["site_1"],
+        snapshot_date="2026-12-17",
+        include_yesterday=False,
+        session=session,  # type: ignore[arg-type]
+    )
+    assert rows == 2
+    assert session.posts[0]["headers"]["Authorization"] == "Bearer umami_key_test"
+    assert session.posts[0]["json"]["parameters"]["fields"] == ["utmContent"]
+
+    # Re-run same day -> upsert without duplicates
+    collect_umami_daily(
+        store,
+        umami_url="https://umami.example.invalid",
+        api_key="umami_key_test",
+        website_ids=["site_1"],
+        snapshot_date="2026-12-17",
+        include_yesterday=False,
+        session=session,  # type: ignore[arg-type]
+    )
+    total_rows = store.conn.execute("SELECT COUNT(*) FROM umami_daily").fetchone()[0]
+    assert total_rows == 2
+    visitors, visits = store.get_umami_totals("open_a", "2026-12-15", "2026-12-17")
+    assert visitors == 32
+    assert visits == 40
+    store.close()

@@ -1,0 +1,22 @@
+{
+  "data": [
+    {"name": "blue_reels_play_count", "period": "lifetime", "values": [{"value": 1200}]},
+    {"name": "fb_reels_total_plays", "period": "lifetime", "values": [{"value": 1450}]},
+    {"name": "fb_reels_replay_count", "period": "lifetime", "values": [{"value": 250}]},
+    {"name": "post_impressions_unique", "period": "lifetime", "values": [{"value": 980}]},
+    {"name": "post_video_avg_time_watched", "period": "lifetime", "values": [{"value": 12500}]},
+    {"name": "post_video_view_time", "period": "lifetime", "values": [{"value": 15000000}]},
+    {
+      "name": "post_video_retention_graph",
+      "period": "lifetime",
+      "values": [{"value": {"0": 1.0, "1": 0.9, "2": 0.75, "3": 0.45, "4": 0.40, "5": 0.35}}]
+    },
+    {
+      "name": "post_video_likes_by_reaction_type",
+      "period": "lifetime",
+      "values": [{"value": {"LIKE": 40, "LOVE": 12}}]
+    },
+    {"name": "post_video_social_actions", "period": "lifetime", "values": [{"value": {"COMMENT": 5, "SHARE": 8}}]},
+    {"name": "post_video_followers", "period": "lifetime", "values": [{"value": 6}]}
+  ]
+}

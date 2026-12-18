@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "id": "fb_vid_1001",
+      "updated_time": "2026-12-17T10:00:00+0000",
+      "description": "Demo FB Reel about holiday shipping"
+    },
+    {
+      "id": "fb_vid_old_9999",
+      "updated_time": "2026-01-01T10:00:00+0000",
+      "description": "Old video beyond 90 days"
+    }
+  ]
+}

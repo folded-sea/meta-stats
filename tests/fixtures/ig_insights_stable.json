@@ -1,0 +1,14 @@
+{
+  "data": [
+    {"name": "views", "values": [{"value": 850}]},
+    {"name": "reach", "values": [{"value": 620}]},
+    {"name": "likes", "values": [{"value": 45}]},
+    {"name": "comments", "values": [{"value": 7}]},
+    {"name": "saved", "values": [{"value": 11}]},
+    {"name": "shares", "values": [{"value": 9}]},
+    {"name": "total_interactions", "values": [{"value": 72}]},
+    {"name": "ig_reels_avg_watch_time", "values": [{"value": 9400}]},
+    {"name": "ig_reels_video_view_total_time", "values": [{"value": 7990000}]},
+    {"name": "reels_skip_rate", "values": [{"value": 0.28}]}
+  ]
+}

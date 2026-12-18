@@ -1,0 +1,12 @@
+# Install for the non-root `metastats` user:
+#   sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
+#
+# Runs daily at 07:00 Pacific Time (America/Los_Angeles).
+# If your cron daemon does not support CRON_TZ, remove CRON_TZ and use:
+#   0 15 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once
+
+CRON_TZ=America/Los_Angeles
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+0 7 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
