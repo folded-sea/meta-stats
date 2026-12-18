@@ -9,7 +9,11 @@ from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
 _SENSITIVE_PARAM_RE = re.compile(
-    r"((?:access_token|refresh_token|appsecret_proof|client_secret|input_token|fb_exchange_token|code|password)=)([^&\s\"']+)",
+    r"\b((?:access_token|refresh_token|appsecret_proof|client_secret|input_token|fb_exchange_token)=)([^&\s\"']+)",
+    re.IGNORECASE,
+)
+_URL_ONLY_SENSITIVE_PARAM_RE = re.compile(
+    r"([?&](?:code|password)=)([^&\s\"']+)",
     re.IGNORECASE,
 )
 _BEARER_RE = re.compile(r"(Bearer\s+)([A-Za-z0-9._\-]+)", re.IGNORECASE)
@@ -19,6 +23,7 @@ _META_TOKEN_RE = re.compile(r"\bEAA[A-Za-z0-9]{10,}\b")
 def redact_text(text: str, secrets: Iterable[str] = ()) -> str:
     """Mask query-string tokens, Bearer headers, Meta EAA tokens, and explicit secrets."""
     result = _SENSITIVE_PARAM_RE.sub(r"\1***", text)
+    result = _URL_ONLY_SENSITIVE_PARAM_RE.sub(r"\1***", result)
     result = _BEARER_RE.sub(r"\1***", result)
     result = _META_TOKEN_RE.sub("***", result)
     for secret in secrets:

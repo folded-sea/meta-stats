@@ -320,23 +320,34 @@ def test_login_lockout_after_5_failures(tmp_path: Path) -> None:
         csrf = re.search(r'name="csrf_token" value="([^"]+)"', login_get.text).group(1)  # type: ignore[union-attr]
 
         for attempt in range(5):
+            # Spoof a different first X-Forwarded-For value on every attempt;
+            # lockout must still trigger on the 5th failure from the same client.
             r = client.post(
                 "/login",
                 data={"req": req_id, "csrf_token": csrf, "password": "wrong-password"},
-                headers={"X-Forwarded-For": "203.0.113.55"},
+                headers={"X-Forwarded-For": f"198.51.100.{attempt + 1}, 203.0.113.55"},
                 follow_redirects=False,
             )
             expected_status = 429 if attempt == 4 else 401
             assert r.status_code == expected_status
 
-        # Even with the CORRECT password, locked IP must get 429
+        # Even with the CORRECT password and another spoofed XFF, locked client gets 429
         locked_resp = client.post(
             "/login",
             data={"req": req_id, "csrf_token": csrf, "password": TEST_PASSWORD},
-            headers={"X-Forwarded-For": "203.0.113.55"},
+            headers={"X-Forwarded-For": "198.51.100.99, 203.0.113.55"},
             follow_redirects=False,
         )
         assert locked_resp.status_code == 429
+
+
+def test_login_global_lockout_across_different_ips(tmp_path: Path) -> None:
+    (_, _, provider), _ = _make_app(tmp_path)
+    now = time.time()
+    for i in range(20):
+        provider.record_login_failure(f"198.51.100.{i + 1}", now=now)
+    # Even a completely new IP is locked once global hourly cap (20) is reached
+    assert provider.is_ip_locked("203.0.113.250", now=now) is True
 
 
 def test_e2e_oauth_and_all_six_mcp_tools(tmp_path: Path) -> None:

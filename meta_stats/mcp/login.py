@@ -15,9 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _client_ip(request: Request) -> str:
-    xff = request.headers.get("x-forwarded-for", "").strip()
-    if xff:
-        return xff.split(",")[0].strip()
+    """Return client IP resolved by uvicorn's proxy_headers (never trust raw first XFF)."""
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

@@ -225,3 +225,18 @@ def test_log_redacts_tokens_and_secrets(caplog: pytest.LogCaptureFixture) -> Non
     assert fake_tok not in formatted_tb
     assert fake_secret not in formatted_tb
     assert "access_token=***" in formatted_tb
+
+
+def test_redaction_preserves_meta_error_codes_but_masks_url_code_and_password() -> None:
+    err_line = "Meta token error (code=190, subcode=463) and error_code=4"
+    assert redact_text(err_line) == err_line
+
+    cb_url = "https://claude.ai/api/mcp/auth_callback?code=secret_auth_code_123&state=xyz"
+    masked_cb = redact_text(cb_url)
+    assert "secret_auth_code_123" not in masked_cb
+    assert "?code=***&state=xyz" in masked_cb
+
+    pw_url = "https://example.invalid/login?user=a&password=my_secret_pw"
+    masked_pw = redact_text(pw_url)
+    assert "my_secret_pw" not in masked_pw
+    assert "&password=***" in masked_pw

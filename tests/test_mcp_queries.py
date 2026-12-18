@@ -239,3 +239,29 @@ def test_six_query_tools_normal_empty_and_bounds(tmp_path: Path) -> None:
         db_path, now=datetime(2026, 12, 20, 0, 0, tzinfo=timezone.utc)
     )
     assert st_stale["stale_over_26h"] is True
+
+
+def test_day_summary_matches_csv_report(tmp_path: Path) -> None:
+    import csv
+
+    from meta_stats.report import generate_report
+
+    db_path = _build_fixture_db(tmp_path / "stats.db")
+    reports_dir = tmp_path / "reports"
+    with Store(db_path) as store:
+        summary = generate_report(store, snapshot_date="2026-12-18", reports_dir=reports_dir)
+
+    with summary.csv_path.open("r", encoding="utf-8", newline="") as handle:
+        csv_rows = list(csv.DictReader(handle))
+
+    mcp_day = queries.day_summary(db_path, snapshot_date="2026-12-18")
+    assert mcp_day["post_count"] == len(csv_rows)
+
+    csv_by_link = {(r["platform"], r["permalink"]): r for r in csv_rows}
+    for post in mcp_day["posts"]:
+        row = csv_by_link[(post["platform"], post["permalink"])]
+        assert ("" if post["plays"] is None else str(post["plays"])) == row["plays"]
+        assert ("" if post["viewers"] is None else str(post["viewers"])) == row["viewers"]
+        assert ("" if post["plays_delta_1d"] is None else str(post["plays_delta_1d"])) == row["plays_delta_1d"]
+        expected_avg = "" if post["avg_watch_sec"] is None else f"{post['avg_watch_sec']:.2f}"
+        assert expected_avg == row["avg_watch_sec"]

@@ -92,7 +92,7 @@ python -m meta_stats.mcp serve           # run on 127.0.0.1:8787 behind nginx or
 python -m meta_stats.mcp revoke-all      # immediately revoke all issued OAuth tokens
 ```
 
-See [deploy/install.md](deploy/install.md) for systemd, reverse-proxy, and Claude custom connector setup.
+See [deploy/install.md](deploy/install.md) for systemd, reverse-proxy, and Claude custom connector setup. Note: refresh tokens strictly rotate without a grace period; if a network drop happens mid-refresh, simply sign in again.
 
 ## Development
 

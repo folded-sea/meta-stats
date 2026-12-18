@@ -41,6 +41,10 @@ LOGIN_MAX_FAILURES = 5
 LOGIN_WINDOW_SECONDS = 15 * 60  # 15 minutes
 LOGIN_LOCK_SECONDS = 15 * 60  # 15 minutes
 
+LOGIN_GLOBAL_MAX_FAILURES = 20
+LOGIN_GLOBAL_WINDOW_SECONDS = 60 * 60  # 1 hour
+LOGIN_GLOBAL_LOCK_SECONDS = 60 * 60  # 1 hour
+
 REGISTER_MAX_CLIENTS = 20
 REGISTER_RATE_LIMIT_COUNT = 10
 REGISTER_RATE_LIMIT_WINDOW = 3600  # 1 hour
@@ -385,36 +389,68 @@ class SingleUserOAuthProvider(
 
     def is_ip_locked(self, ip: str, now: float | None = None) -> bool:
         now_ts = now if now is not None else time.time()
-        cutoff = now_ts - LOGIN_WINDOW_SECONDS
+        ip_cutoff = now_ts - LOGIN_WINDOW_SECONDS
+        global_cutoff = now_ts - LOGIN_GLOBAL_WINDOW_SECONDS
         with self._connect() as conn:
-            rows = conn.execute(
+            ip_rows = conn.execute(
                 """
                 SELECT failed_at FROM login_failures
                 WHERE ip = ? AND failed_at >= ?
                 ORDER BY failed_at DESC
                 """,
-                (ip, cutoff),
+                (ip, ip_cutoff),
             ).fetchall()
-        if len(rows) < LOGIN_MAX_FAILURES:
-            return False
-        latest_fail = float(rows[0]["failed_at"])
-        return (now_ts - latest_fail) < LOGIN_LOCK_SECONDS
+            if len(ip_rows) >= LOGIN_MAX_FAILURES:
+                latest_ip_fail = float(ip_rows[0]["failed_at"])
+                if (now_ts - latest_ip_fail) < LOGIN_LOCK_SECONDS:
+                    return True
+
+            global_rows = conn.execute(
+                """
+                SELECT failed_at FROM login_failures
+                WHERE failed_at >= ?
+                ORDER BY failed_at DESC
+                """,
+                (global_cutoff,),
+            ).fetchall()
+            if len(global_rows) >= LOGIN_GLOBAL_MAX_FAILURES:
+                latest_global_fail = float(global_rows[0]["failed_at"])
+                if (now_ts - latest_global_fail) < LOGIN_GLOBAL_LOCK_SECONDS:
+                    return True
+        return False
 
     def record_login_failure(self, ip: str, now: float | None = None) -> bool:
-        """Record a failed login attempt; returns True if IP is now locked."""
+        """Record a failed login attempt; returns True if IP or global lock is now active."""
         now_ts = now if now is not None else time.time()
-        cutoff = now_ts - LOGIN_WINDOW_SECONDS
+        ip_cutoff = now_ts - LOGIN_WINDOW_SECONDS
+        global_cutoff = now_ts - LOGIN_GLOBAL_WINDOW_SECONDS
         with self._connect() as conn:
-            conn.execute("DELETE FROM login_failures WHERE failed_at < ?", (cutoff,))
+            conn.execute("DELETE FROM login_failures WHERE failed_at < ?", (global_cutoff,))
             conn.execute(
                 "INSERT INTO login_failures (ip, failed_at) VALUES (?, ?)",
                 (ip, now_ts),
             )
-            count = conn.execute(
+            ip_count = conn.execute(
                 "SELECT COUNT(*) FROM login_failures WHERE ip = ? AND failed_at >= ?",
-                (ip, cutoff),
+                (ip, ip_cutoff),
             ).fetchone()[0]
-        return count >= LOGIN_MAX_FAILURES
+            global_count = conn.execute(
+                "SELECT COUNT(*) FROM login_failures WHERE failed_at >= ?",
+                (global_cutoff,),
+            ).fetchone()[0]
+        return ip_count >= LOGIN_MAX_FAILURES or global_count >= LOGIN_GLOBAL_MAX_FAILURES
+
+    def cleanup_expired(self, now: float | None = None) -> None:
+        """Prune expired auth codes, access tokens, refresh tokens, and pending auth rows."""
+        now_ts = now if now is not None else time.time()
+        with self._connect() as conn:
+            conn.execute("DELETE FROM pending_auth WHERE expires_at < ?", (now_ts,))
+            conn.execute("DELETE FROM auth_codes WHERE expires_at < ? OR used = 1", (now_ts,))
+            conn.execute("DELETE FROM access_tokens WHERE expires_at < ?", (now_ts,))
+            conn.execute(
+                "DELETE FROM refresh_tokens WHERE expires_at < ? OR revoked = 1",
+                (now_ts,),
+            )
 
     def clear_login_failures(self, ip: str) -> None:
         with self._connect() as conn:

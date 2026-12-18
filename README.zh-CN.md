@@ -92,7 +92,7 @@ python -m meta_stats.mcp serve           # 监听 127.0.0.1:8787，经 nginx 或
 python -m meta_stats.mcp revoke-all      # 一键作废所有已签发令牌
 ```
 
-systemd 加固、反向代理与 Claude 添加自定义连接器的完整步骤见 [deploy/install.md](deploy/install.md)。
+systemd 加固、反向代理与 Claude 添加自定义连接器的完整步骤见 [deploy/install.md](deploy/install.md)。注：refresh token 采用严格轮换（无宽限期），若刷新瞬间断网，重新登录一次即可。
 
 ## 开发
 

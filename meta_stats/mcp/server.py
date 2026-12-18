@@ -146,6 +146,11 @@ class TokenRateLimitMiddleware:
                         await resp(scope, receive, send)
                         return
                     window.append(now)
+                    # Prune stale token buckets if dict grows
+                    if len(self._hits) > 256:
+                        stale = [k for k, dq in self._hits.items() if not dq or dq[-1] < cutoff]
+                        for k in stale:
+                            del self._hits[k]
 
         await self.app(scope, receive, send)
 

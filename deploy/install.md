@@ -207,17 +207,19 @@ sudo -u mcpstats cat /etc/meta-stats/config.env
 
 ### 2. 创建 MCP 独立虚拟环境
 
+`/opt/meta-stats` 属主为 `metastats`（权限 755），因此由 root 创建只读供 `mcpstats` 使用的虚拟环境：
+
 ```bash
-sudo -u mcpstats python3 -m venv /opt/meta-stats/.venv-mcp
-sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/pip install --upgrade pip
-sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/pip install -r /opt/meta-stats/requirements-mcp.txt
+sudo python3 -m venv /opt/meta-stats/.venv-mcp
+sudo /opt/meta-stats/.venv-mcp/bin/pip install --upgrade pip
+sudo /opt/meta-stats/.venv-mcp/bin/pip install -r /opt/meta-stats/requirements-mcp.txt
 ```
 
 ### 3. 配置 `/etc/meta-stats-mcp/config.env`
 
 ```bash
 # 生成 scrypt 密码哈希（不会明文保存密码）
-/opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp hash-password
+cd /opt/meta-stats && /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp hash-password
 
 # 可选：生成 TOTP 密钥（推荐开启，扫码加入验证器 App）
 /opt/meta-stats/.venv-mcp/bin/python -c "import pyotp; print(pyotp.random_base32())"
@@ -263,11 +265,13 @@ curl -s https://<YOUR_MCP_SUBDOMAIN>/.well-known/oauth-authorization-server
 2. URL 填 `https://<YOUR_MCP_SUBDOMAIN>/mcp`，Authentication 选 **Sign in now**，OAuth client 选 **Register automatically**（ID 和 secret 留空）。
 3. 点击 **Connect**，在登录页输入密码（及 6 位 TOTP 码）。
 
+> **安全提醒**：只在自己刚在 Claude 点了 **Connect** 时才在登录页输密码；别人发来的登录链接不要填。
+
 ### 7. 撤销所有令牌
 
 如需断开连接，在 Claude 中移除连接器，并在 VPS 上立即作废所有已签发令牌：
 
 ```bash
-sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
+cd /opt/meta-stats && sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
 ```
 
