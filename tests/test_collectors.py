@@ -51,6 +51,9 @@ def test_fb_collect_normal_and_idempotent_rerun(tmp_path: Path) -> None:
         if path == "fb_vid_old_9999":
             return {"id": "fb_vid_old_9999", "created_time": "2026-01-01T10:00:00+0000"}
         if path == "fb_vid_1001/video_insights":
+            assert "post_impressions_unique" not in params["metric"]
+            if params["metric"] == "post_total_media_view_unique":
+                return {"data": [{"name": "post_total_media_view_unique", "values": [{"value": 980}]}]}
             return video_insights
         raise AssertionError(f"Unexpected path: {path}")
 
@@ -86,12 +89,54 @@ def test_fb_collect_normal_and_idempotent_rerun(tmp_path: Path) -> None:
         "SELECT COUNT(*) FROM metric_snapshots WHERE snapshot_date = '2026-12-17'"
     ).fetchone()[0]
     assert video_count == 1
-    assert snap_count == 10  # Exactly 10 FB reel metrics, no duplicates
+    assert snap_count == 10  # 9 batch metrics + viewers, no duplicates
 
     snaps = store.get_snapshots_for_date("2026-12-17")[("fb", "fb_vid_1001")]
     assert snaps["blue_reels_play_count"]["value_num"] == 1200.0
     assert snaps["fb_reels_total_plays"]["value_num"] == 1450.0
+    assert snaps["post_total_media_view_unique"]["value_num"] == 980.0
     assert snaps["post_video_retention_graph"]["value_json"] is not None
+    store.close()
+
+
+def test_fb_viewers_metric_rejected_once_then_skipped(tmp_path: Path) -> None:
+    """If Meta rejects the viewers metric (#100), the batch still works and it is asked only once."""
+    reels = {
+        "data": [
+            {"id": "fb_a", "updated_time": "2026-12-17T10:00:00+0000"},
+            {"id": "fb_b", "updated_time": "2026-12-16T10:00:00+0000"},
+        ]
+    }
+    video_insights = _load_fixture("fb_video_insights.json")
+    viewer_calls: list[str] = []
+
+    def handler(path: str, params: dict[str, Any], _token: str | None) -> dict[str, Any]:
+        if path == "page_1/video_reels":
+            return reels
+        if path in ("fb_a", "fb_b"):
+            return {"id": path, "created_time": "2026-12-15T10:00:00+0000", "length": 12}
+        if path.endswith("/video_insights"):
+            if params["metric"] == "post_total_media_view_unique":
+                viewer_calls.append(path)
+                raise MetaAPIError("(#100) The value must be a valid insights metric", code=100)
+            assert "," in params["metric"], "batch request expected, no per-metric fallback"
+            return video_insights
+        raise AssertionError(f"Unexpected path: {path}")
+
+    store = Store(tmp_path / "stats.db")
+    res = collect_fb_reels(
+        MockMetaClient(handler),
+        store,
+        page_id="page_1",
+        page_token="page_tok",
+        snapshot_date="2026-12-17",
+        now=datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc),
+    )
+    assert res.videos_ok == 2
+    assert viewer_calls == ["fb_a/video_insights"]
+    assert all("FB viewers unavailable" in " ".join(n) for n in res.video_notes.values())
+    snaps = store.get_snapshots_for_date("2026-12-17")[("fb", "fb_b")]
+    assert "post_total_media_view_unique" not in snaps
     store.close()
 
 

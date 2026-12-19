@@ -2,6 +2,17 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.1 - 2026-12-19
+
+### Fixed
+
+- Facebook Reels: stop requesting `post_impressions_unique`. Meta deprecated it on 2025-06-15 ([deprecated Page Insights metrics](https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics)), and the API now rejects it with `(#100) The value must be a valid insights metric`, which made every batch insights request fail and fall back to one request per metric.
+- The `viewers` column for Facebook now uses `post_total_media_view_unique`, the alternative Meta names on that page. Meta's [video_insights reference](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/) does not list it for Reels yet, so it is requested separately: if Meta rejects it, `viewers` stays blank for Facebook with a note, and it is not requested again in that run. Older snapshots that stored `post_impressions_unique` still show their value.
+
+### Changed
+
+- Meta usage headers (`X-Business-Use-Case-Usage`, `X-App-Usage`) are logged at DEBUG below 50% usage, at INFO from 50%, and as a WARNING above the 80% stop threshold.
+
 ## 0.1.0 - 2026-12-19
 
 First public release.

@@ -224,7 +224,9 @@ def _compute_metrics_dict(
         plays_incl_replays = _get_num(snap, "fb_reels_total_plays")
         if prev_snap:
             prev_plays = _get_num(prev_snap, "blue_reels_play_count")
-        viewers = _get_num(snap, "post_impressions_unique")
+        viewers = _get_num(snap, "post_total_media_view_unique")
+        if viewers is None:
+            viewers = _get_num(snap, "post_impressions_unique")
 
         avg_ms = _get_num(snap, "post_video_avg_time_watched")
         if avg_ms is not None:
