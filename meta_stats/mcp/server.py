@@ -74,18 +74,22 @@ class MCPConfig:
 
 
 def _parse_trusted_proxies(value: str) -> str:
-    """Validate MCP_TRUSTED_PROXIES (comma-separated IPs or CIDRs); default 127.0.0.1."""
+    """Validate and normalize MCP_TRUSTED_PROXIES (comma-separated IPs or CIDRs); default 127.0.0.1."""
     items = [item.strip() for item in value.split(",") if item.strip()]
     if not items:
         return "127.0.0.1"
+    normalized: list[str] = []
     for item in items:
         if item == "*":
             raise ConfigError("MCP_TRUSTED_PROXIES must not be '*': name your reverse proxy's address or subnet.")
         try:
-            ipaddress.ip_network(item, strict=False)
+            network = ipaddress.ip_network(item, strict=False)
         except ValueError as exc:
             raise ConfigError(f"Invalid address in MCP_TRUSTED_PROXIES: {item!r}") from exc
-    return ",".join(items)
+        # uvicorn parses CIDRs strictly and silently treats one with host bits set
+        # (172.18.0.1/16) as a literal string, so pass the canonical network on.
+        normalized.append(str(network) if "/" in item else item)
+    return ",".join(normalized)
 
 
 def load_mcp_config(config_path: str | Path | None = None) -> MCPConfig:

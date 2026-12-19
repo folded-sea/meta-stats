@@ -111,8 +111,10 @@ If Caddy runs in a Docker container (for example a docker-compose stack that alr
    ```
 
 2. In `/etc/meta-stats-mcp/config.env`, set `MCP_HOST` to the gateway (for example `172.18.0.1`) and `MCP_TRUSTED_PROXIES` to the subnet (for example `172.18.0.0/16`). The second one lets the login lockout see each visitor's real address instead of Caddy's. Then `sudo systemctl restart meta-stats-mcp` and check `sudo ss -ltnp | grep 8787` shows only the gateway address.
-3. If `ufw` is on, allow only that subnet to reach the port: `sudo ufw allow from 172.18.0.0/16 to 172.18.0.1 port 8787 proto tcp`.
+3. Only when `sudo ufw status` shows `Status: active`: allow only that subnet to reach the port, `sudo ufw allow from 172.18.0.0/16 to 172.18.0.1 port 8787 proto tcp`. With ufw inactive, skip this step.
 4. Add a site to Caddy, starting from `deploy/meta-stats-mcp.caddy.example` (it passes only the MCP paths and answers 404 for anything else). If your Caddyfile imports `/srv/sites/*.caddy`, save it there as `meta-stats-mcp.caddy`; otherwise add the block to your Caddyfile. Then reload Caddy, for a compose stack: `sudo docker compose ... exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+
+After any `docker compose down` of Caddy's stack, the network is created again and can get another gateway and subnet. Run the two commands in step 1 again; if they changed, update `MCP_HOST`, `MCP_TRUSTED_PROXIES`, the ufw rule and the address in the Caddy site, then restart `meta-stats-mcp` and reload Caddy.
 
 If your DNS is on Cloudflare, create the MCP host's A record as **DNS only** (grey cloud). Caddy then gets its certificate and the real client addresses directly, and Cloudflare's proxy timeouts and buffering stay out of the long-lived MCP responses. If you proxy it (orange cloud) instead, set SSL/TLS to **Full (strict)**, and note that every request then reaches Caddy from Cloudflare's addresses: the login lockout and any IP allowlist would need Cloudflare's `CF-Connecting-IP` header (or Cloudflare WAF rules) instead.
 

@@ -37,3 +37,13 @@ def test_docker_gateway_and_subnet(tmp_path: Path) -> None:
 def test_rejects_wildcard_and_bad_values(tmp_path: Path, value: str) -> None:
     with pytest.raises(ConfigError):
         load_mcp_config(_cfg(tmp_path, f"MCP_TRUSTED_PROXIES={value}\n"))
+
+
+def test_cidr_with_host_bits_is_normalized_for_uvicorn(tmp_path: Path) -> None:
+    from uvicorn.middleware.proxy_headers import _TrustedHosts
+
+    cfg = load_mcp_config(_cfg(tmp_path, "MCP_TRUSTED_PROXIES=172.18.0.1/16\n"))
+    assert cfg.trusted_proxies == "172.18.0.0/16"
+    trusted = _TrustedHosts(cfg.trusted_proxies)
+    assert "172.18.0.5" in trusted
+    assert "8.8.8.8" not in trusted
