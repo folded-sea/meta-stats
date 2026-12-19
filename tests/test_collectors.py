@@ -149,7 +149,7 @@ def test_ig_empty_values_stored_as_null_and_single_metric_error_isolated(tmp_pat
         if path == "ig_media_2001/insights":
             metric = params.get("metric", "")
             # Simulate batch failure on stable metrics to test per-metric fallback
-            if "," in metric:
+            if "," in metric and "facebook_views" not in metric:
                 raise MetaAPIError("Unsupported metric in batch", code=100)
             if metric == "views":
                 return {"data": [{"name": "views", "values": [{"value": 850}]}]}
@@ -157,8 +157,8 @@ def test_ig_empty_values_stored_as_null_and_single_metric_error_isolated(tmp_pat
                 return {"data": [{"name": "reach", "values": []}]}  # Empty -> NULL, NOT 0
             if metric == "reels_skip_rate":
                 raise MetaAPIError("Metric not available", code=100)  # Single metric error
-            if metric == "facebook_views":
-                raise MetaAPIError("Not crossposted to FB", code=100)  # Risky metric error
+            if metric == "facebook_views,crossposted_views":
+                raise MetaAPIError("Fatal", code=-1, subcode=2207086)  # Not shared to Facebook
             if metric == "likes":
                 return {"data": [{"name": "likes", "values": [{"value": 45}]}]}
             return {"data": [{"name": metric, "values": []}]}
@@ -188,7 +188,45 @@ def test_ig_empty_values_stored_as_null_and_single_metric_error_isolated(tmp_pat
     assert snaps["reach"]["value_json"] is None
     assert snaps["reels_skip_rate"]["value_num"] is None
     assert snaps["facebook_views"]["value_num"] is None
+    assert snaps["crossposted_views"]["value_num"] is None
     assert "ig_media_2001" in res.video_notes
+    assert any("not shared to Facebook" in n for n in res.video_notes["ig_media_2001"])
+    store.close()
+
+
+def test_ig_facebook_views_one_request_when_shared(tmp_path: Path) -> None:
+    """A reel shared to Facebook gets both Facebook-side metrics from a single request."""
+    ig_media = _load_fixture("ig_media.json")
+    fb_side_calls: list[str] = []
+
+    def handler(path: str, params: dict[str, Any], _token: str | None) -> dict[str, Any]:
+        if path == "ig_1/media":
+            return ig_media
+        metric = params.get("metric", "")
+        if "facebook_views" in metric:
+            fb_side_calls.append(metric)
+            return {
+                "data": [
+                    {"name": "facebook_views", "values": [{"value": 120}]},
+                    {"name": "crossposted_views", "values": [{"value": 970}]},
+                ]
+            }
+        names = metric.split(",")
+        return {"data": [{"name": n, "values": [{"value": 1}]} for n in names]}
+
+    store = Store(tmp_path / "stats.db")
+    collect_ig_reels(
+        MockMetaClient(handler),
+        store,
+        ig_user_id="ig_1",
+        access_token="tok",
+        snapshot_date="2026-12-17",
+        now=datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc),
+    )
+    assert fb_side_calls == ["facebook_views,crossposted_views"]
+    snaps = store.get_snapshots_for_date("2026-12-17")[("ig", "ig_media_2001")]
+    assert snaps["facebook_views"]["value_num"] == 120.0
+    assert snaps["crossposted_views"]["value_num"] == 970.0
     store.close()
 
 

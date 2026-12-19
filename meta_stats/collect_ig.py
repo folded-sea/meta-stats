@@ -36,9 +36,18 @@ IG_REEL_STABLE_METRICS = (
 IG_REEL_RISKY_METRICS = (
     "viewers",
     "reposts",
+)
+
+# Only for media shared to Facebook. Meta's IG Media Insights reference says both
+# metrics "throw if the media is not shared to Facebook":
+# https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights
+# Whether a reel is shared is per reel, so they are asked together in one request per
+# reel (not skipped for the whole run); Meta answers subcode 2207086 when it is not.
+IG_REEL_FACEBOOK_METRICS = (
     "facebook_views",
     "crossposted_views",
 )
+IG_NOT_SHARED_TO_FACEBOOK_SUBCODE = 2207086
 
 
 def _fetch_ig_insights(
@@ -47,7 +56,7 @@ def _fetch_ig_insights(
     access_token: str,
 ) -> tuple[dict[str, Any], list[str]]:
     """Fetch IG Reel insights: stable metrics in one batch, risky metrics individually."""
-    all_metrics = IG_REEL_STABLE_METRICS + IG_REEL_RISKY_METRICS
+    all_metrics = IG_REEL_STABLE_METRICS + IG_REEL_RISKY_METRICS + IG_REEL_FACEBOOK_METRICS
     results: dict[str, Any] = {m: None for m in all_metrics}
     notes: list[str] = []
 
@@ -104,6 +113,27 @@ def _fetch_ig_insights(
             logger.info("IG optional metric %s unavailable for media %s: %s", metric, media_id, exc)
             results[metric] = None
             notes.append(f"{metric} unavailable")
+
+    # 3. Facebook-side views: one request for both; blank when the reel is not shared to Facebook
+    try:
+        payload = client.get(
+            f"{media_id}/insights",
+            params={"metric": ",".join(IG_REEL_FACEBOOK_METRICS)},
+            access_token=access_token,
+        )
+        for item in payload.get("data") or []:
+            name = item.get("name")
+            if name in results:
+                results[name] = _extract_insight_value(item)
+    except (MetaTokenError, MetaPermissionError, MetaRateLimitError):
+        raise
+    except MetaAPIError as exc:
+        if exc.subcode == IG_NOT_SHARED_TO_FACEBOOK_SUBCODE:
+            logger.debug("IG media %s is not shared to Facebook; facebook_views/crossposted_views blank", media_id)
+            notes.append("not shared to Facebook: facebook_views/crossposted_views blank")
+        else:
+            logger.info("IG Facebook-side views unavailable for media %s: %s", media_id, exc)
+            notes.append("facebook_views/crossposted_views unavailable")
 
     return results, notes
 

@@ -9,6 +9,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - Facebook Reels: stop requesting `post_impressions_unique`. Meta deprecated it on 2025-06-15 ([deprecated Page Insights metrics](https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics)), and the API now rejects it with `(#100) The value must be a valid insights metric`, which made every batch insights request fail and fall back to one request per metric.
 - The `viewers` column for Facebook now uses `post_total_media_view_unique`, the alternative Meta names on that page. Meta's [video_insights reference](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/) does not list it for Reels yet, so it is requested separately: if Meta rejects it, `viewers` stays blank for Facebook with a note, and it is not requested again in that run. Older snapshots that stored `post_impressions_unique` still show their value.
 
+- Instagram Reels: `facebook_views` and `crossposted_views` are asked for in one request instead of two. Meta's [IG Media Insights reference](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights) says both throw when the media is not shared to Facebook (the API answers subcode 2207086); that case is now logged at DEBUG, the two columns stay blank and the `note` says "not shared to Facebook". It is checked per reel, so reels that are shared still get their numbers.
+
 ### Changed
 
 - Meta usage headers (`X-Business-Use-Case-Usage`, `X-App-Usage`) are logged at DEBUG below 50% usage, at INFO from 50%, and as a WARNING above the 80% stop threshold.
