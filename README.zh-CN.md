@@ -101,6 +101,14 @@ python -m pytest
 
 测试使用录好的样例数据，不会发起网络请求。
 
+提交或更新 PR 前，用一条命令跑完全部检查，并把**完整输出**贴进 PR 说明（本项目不用 CI）：
+
+```bash
+scripts/check.sh
+```
+
+它会运行 ruff 和 pytest（本机同时有 Python 3.10 和 3.12 就两个都跑，否则用默认的 `python3`）、shellcheck，以及在 `debian:12` 和 `ubuntu:24.04` 容器里的安装冒烟测试（`tests/install_smoke.sh`）。任一步失败都以非 0 退出。没有 Docker 时冒烟测试不会运行，按失败计。
+
 ## 许可证
 
 [MIT](LICENSE)

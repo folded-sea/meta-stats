@@ -101,6 +101,14 @@ python -m pytest
 
 Tests use recorded fixtures and make no network calls.
 
+Before you open or update a pull request, run every check with one command and paste its **full output** into the PR description (the project has no CI):
+
+```bash
+scripts/check.sh
+```
+
+It runs ruff and pytest (with Python 3.10 and 3.12 when both are installed, else your default `python3`), shellcheck, and the install smoke test (`tests/install_smoke.sh`) in `debian:12` and `ubuntu:24.04` containers. Any failure exits non-zero. Without Docker the smoke test does not run, which counts as a failure.
+
 ## License
 
 [MIT](LICENSE)

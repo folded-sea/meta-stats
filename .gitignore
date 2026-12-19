@@ -17,3 +17,6 @@ __pycache__/
 *.log
 .DS_Store
 utm_map.csv
+.check/
+*.egg-info/
+build/
