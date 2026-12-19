@@ -2,11 +2,16 @@
 #   sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
 #
 # Runs daily at 07:00 Pacific Time (America/Los_Angeles).
-# If your cron daemon does not support CRON_TZ, remove CRON_TZ and use:
-#   0 15 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once
+# Debian/Ubuntu cron ignores CRON_TZ and uses the server time zone. On those systems
+# remove CRON_TZ and use 15:00 UTC instead (07:00 PST / 08:00 PDT):
+#   0 15 * * * cd /opt/meta-stats && /opt/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
+# deploy/install.sh writes the right line for you.
+#
+# The "cd /opt/meta-stats" is required: cron starts in the home directory, where
+# "python -m meta_stats" cannot find the package.
 
 CRON_TZ=America/Los_Angeles
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-0 7 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
+0 7 * * * cd /opt/meta-stats && /opt/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1

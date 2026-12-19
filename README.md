@@ -33,7 +33,14 @@ Umami and SMTP are both optional — leave them blank to collect Meta data and g
 
 ## Quick start
 
-The full step-by-step guide is [deploy/install.md](deploy/install.md) (in Chinese). The short version:
+On Debian/Ubuntu, one command as your normal login user does sections 2-4 of the guide (safe to re-run, never touches secrets):
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lishuai9584/meta-stats/main/deploy/install.sh
+sudo bash install.sh
+```
+
+The full step-by-step guide is [deploy/install.md](deploy/install.md) (in Chinese). The manual short version:
 
 ```bash
 sudo useradd --system --create-home --shell /bin/bash metastats

@@ -56,6 +56,24 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
 
 要求：Python 3.10+、`python3-venv`、`git`、`cron`，出站 HTTPS 可访问 `graph.facebook.com` 与 Umami 站点。
 
+### 一键安装（Debian / Ubuntu，推荐）
+
+用服务器上平时登录的普通用户执行（不要先切到 root）：
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lishuai9584/meta-stats/main/deploy/install.sh
+sudo bash install.sh
+```
+
+脚本会完成本节第 1–3 步和第四节：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`git`、`cron`，创建目录，用 HTTPS 克隆公开仓库（已存在则 `git pull`），建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务。
+
+- **不创建 `metastats` 用户**：目录、venv、配置和定时任务都归运行 `sudo` 的那个登录用户（下文命令里的 `sudo -u metastats` 换成直接用这个用户运行即可）。用 root 直接运行会打印提醒，但不阻止。
+- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）也可以直接再跑一次，脚本会补齐缺的部分。有本地改动（如 `utm_map.csv`）时跳过 `git pull`，不丢改动。
+- **不碰任何密钥**：跑完后编辑 `/etc/meta-stats/config.env`，再按第三节运行 `--check-token` 和 `--once`。
+- 第六节（MCP 服务）还没有自动化，仍按手动步骤做。
+
+以下第 1–4 步是手动安装方式。
+
 ### 1. 创建非 root 用户与目录
 
 ```bash
@@ -161,7 +179,9 @@ sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
 sudo crontab -l -u metastats
 ```
 
-默认每天太平洋时间早上 7:00 执行一次。如果系统的 cron 不支持 `CRON_TZ`，可改为 `0 15 * * *`（UTC 15:00）。
+默认每天太平洋时间早上 7:00 执行一次。Debian / Ubuntu 自带的 cron 不支持 `CRON_TZ`（会按服务器时区执行），这时改为 `0 15 * * *`（UTC 15:00，即太平洋时间 7:00，夏令时 8:00）。一键安装脚本会自动按服务器时区换算。
+
+定时任务必须先 `cd /opt/meta-stats` 再运行，否则 cron 在家目录下找不到 `meta_stats` 模块。
 
 ---
 
@@ -185,7 +205,7 @@ MCP 服务以独立系统用户 `mcpstats` 运行，仅只读访问 `/var/lib/me
 
 ```bash
 sudo useradd --system --create-home --shell /bin/bash mcpstats
-sudo usermod -aG metastats mcpstats
+sudo usermod -aG metastats mcpstats   # 用一键安装时，把 metastats 换成你登录用户的组名（id -gn 可查）
 
 # 允许 mcpstats 只读访问 stats.db，同时禁止访问 /etc/meta-stats/config.env
 sudo chmod 750 /var/lib/meta-stats

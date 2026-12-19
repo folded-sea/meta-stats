@@ -33,7 +33,14 @@ Umami 和 SMTP 均为可选配置：全留空时仅采集 Meta 数据并生成�
 
 ## 快速开始
 
-完整的分步说明见 [deploy/install.md](deploy/install.md)。简要步骤：
+Debian / Ubuntu 上可以用平时登录的普通用户一条命令完成部署说明第二到四节（可重复运行，不碰任何密钥）：
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/lishuai9584/meta-stats/main/deploy/install.sh
+sudo bash install.sh
+```
+
+完整的分步说明见 [deploy/install.md](deploy/install.md)。手动安装的简要步骤：
 
 ```bash
 sudo useradd --system --create-home --shell /bin/bash metastats
