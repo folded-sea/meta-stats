@@ -1,7 +1,9 @@
 # Template: deploy/install.sh --with-mcp replaces @REPO_DIR@ with the install directory.
 [Unit]
 Description=meta-stats Read-Only Remote MCP Server
-After=network-online.target
+# docker.service only orders the start when Docker is installed: needed when MCP_HOST is
+# a Docker network gateway (reverse proxy in a container); harmless otherwise.
+After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]

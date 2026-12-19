@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import time
@@ -56,6 +57,9 @@ class MCPConfig:
     log_file: Path | None = DEFAULT_MCP_LOG_FILE
     allow_localhost_callback: bool = False
     extra_allowed_hosts: tuple[str, ...] = ()
+    # Reverse proxies whose X-Forwarded-For is trusted (IPs or CIDRs). The login lockout
+    # keys on the client address, so this must name the proxy that sits in front.
+    trusted_proxies: str = "127.0.0.1"
 
     @property
     def issuer_url(self) -> str:
@@ -67,6 +71,21 @@ class MCPConfig:
 
     def secret_values(self) -> list[str]:
         return [v for v in (self.password_hash, self.totp_secret) if v]
+
+
+def _parse_trusted_proxies(value: str) -> str:
+    """Validate MCP_TRUSTED_PROXIES (comma-separated IPs or CIDRs); default 127.0.0.1."""
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    if not items:
+        return "127.0.0.1"
+    for item in items:
+        if item == "*":
+            raise ConfigError("MCP_TRUSTED_PROXIES must not be '*': name your reverse proxy's address or subnet.")
+        try:
+            ipaddress.ip_network(item, strict=False)
+        except ValueError as exc:
+            raise ConfigError(f"Invalid address in MCP_TRUSTED_PROXIES: {item!r}") from exc
+    return ",".join(items)
 
 
 def load_mcp_config(config_path: str | Path | None = None) -> MCPConfig:
@@ -104,6 +123,7 @@ def load_mcp_config(config_path: str | Path | None = None) -> MCPConfig:
         stats_db_path=Path(raw.get("MCP_STATS_DB", "").strip() or str(DEFAULT_MCP_STATS_DB)),
         auth_db_path=Path(raw.get("MCP_AUTH_DB", "").strip() or str(DEFAULT_MCP_AUTH_DB)),
         host=raw.get("MCP_HOST", "127.0.0.1").strip() or "127.0.0.1",
+        trusted_proxies=_parse_trusted_proxies(raw.get("MCP_TRUSTED_PROXIES", "")),
         port=port,
         log_file=log_file,
         allow_localhost_callback=allow_local,
