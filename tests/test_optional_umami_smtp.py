@@ -68,7 +68,7 @@ def test_once_without_umami_or_smtp_succeeds_and_skips_umami(tmp_path: Path) -> 
             platform="fb",
             video_id="fb_101",
             snapshot_date=snapshot_date,
-            metrics={"blue_reels_play_count": 300, "post_impressions_unique": 250},
+            metrics={"fb_reels_total_plays": 300, "post_impressions_unique": 250},
         )
         return CollectResult(platform="fb", videos_found=1, videos_ok=1)
 

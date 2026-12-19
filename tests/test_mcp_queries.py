@@ -61,7 +61,8 @@ def _build_fixture_db(db_path: Path) -> Path:
                 video_id="fb_2",
                 snapshot_date=snap_d,
                 metrics={
-                    "blue_reels_play_count": 400 + day_idx * 20,
+                    "blue_reels_play_count": 380 + day_idx * 18,
+                    "fb_reels_total_plays": 400 + day_idx * 20,
                     "post_impressions_unique": 300,
                 },
             )
@@ -166,8 +167,16 @@ def test_six_query_tools_normal_empty_and_bounds(tmp_path: Path) -> None:
     # 2. get_post (by id, by permalink, and missing)
     gp = queries.get_post(db_path, platform="fb", post_id="fb_1")
     assert gp["found"] is True
-    assert gp["post"]["plays"] == 1900
-    assert gp["post"]["plays_delta_1d"] == 100
+    # plays = total plays incl. replays (Business Suite "Views"); first plays in initial_plays
+    assert gp["post"]["plays"] == 2280
+    assert gp["post"]["plays_incl_replays"] == 2280
+    assert gp["post"]["initial_plays"] == 1900
+    assert gp["post"]["plays_delta_1d"] == 120
+    assert gp["post"]["interactions"] == 29 + 5 + 3 + 4  # reactions + comments + shares
+    assert gp["post"]["comments"] == 3
+    assert gp["post"]["shares"] == 4
+    assert gp["post"]["retention_end"] == 0.4
+    assert gp["post"]["reach"] is None  # FB offers no reach for Reels
     assert gp["post"]["snapshot_date"] == "2026-12-18"
 
     gp_link = queries.get_post(db_path, permalink="https://www.instagram.com/reel/IG1")
@@ -193,7 +202,7 @@ def test_six_query_tools_normal_empty_and_bounds(tmp_path: Path) -> None:
     )
     assert hist["count"] == 10
     assert hist["history"][0]["plays_delta_1d"] is None  # first day has no prev day
-    assert hist["history"][1]["plays_delta_1d"] == 100
+    assert hist["history"][1]["plays_delta_1d"] == 120
 
     with pytest.raises(queries.QueryError):
         queries.get_post_history(
@@ -210,7 +219,7 @@ def test_six_query_tools_normal_empty_and_bounds(tmp_path: Path) -> None:
     assert ds["post_count"] == 5
     assert ds["fb_count"] == 2
     assert ds["ig_count"] == 3
-    assert ds["total_plays_delta_1d"] == 100 + 20 + 50 + 10
+    assert ds["total_plays_delta_1d"] == 120 + 20 + 50 + 10
 
     ds_empty = queries.day_summary(db_path, snapshot_date="2026-01-01")
     assert ds_empty["post_count"] == 0

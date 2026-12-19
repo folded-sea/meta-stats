@@ -15,6 +15,11 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - Facebook Reels: `post_total_media_view_unique` (the optional `viewers` metric) is asked without retries. Meta answered it with HTTP 500 for every Reel on a real Page, and the usual retries (10 s, then 60 s) added about 70 seconds per Reel. Now the first error of any kind, other than a token, permission or rate-limit error, stops it for the rest of the run, `viewers` stays blank for Facebook and the `note` says "FB viewers unavailable: Meta returns an error for this metric on reels". Retries for every other request are unchanged.
 - Docs: Meta's deprecated-metrics table lists no replacement for Reels reach, so Facebook `viewers` is expected to stay blank. The 0.1.1 entry no longer gives a deprecation date that could not be confirmed.
 
+### Changed
+
+- Facebook `plays` is now total plays including replays (`fb_reels_total_plays`), the figure Business Suite shows as Views, so it matches Meta's numbers and Instagram's `plays` (`views`). `plays_delta_1d` follows it. First plays without replays (`blue_reels_play_count`) move to a new `initial_plays` column in the CSV and the MCP tools. `plays_incl_replays` stays, now equal to `plays` for Facebook. Stored snapshots are unchanged, so older dates show the new meaning too.
+- New CSV and MCP fields, all from metrics the collector already stores, so no extra API requests: `reach` (IG), `total_watch_sec` (FB and IG), `retention_end` (FB, last point of the retention curve), `interactions` (IG `total_interactions`; FB reactions + comments + shares, the way Business Suite counts them), and `comments` and `shares` on their own (IG; FB when Meta breaks `post_video_social_actions` down by type). `comments_shares` stays.
+
 ## 0.1.1 - 2026-12-19
 
 ### Fixed

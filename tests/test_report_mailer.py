@@ -52,7 +52,7 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
         platform="fb",
         video_id="fb_1",
         snapshot_date="2026-12-16",
-        metrics={"blue_reels_play_count": 1000},
+        metrics={"blue_reels_play_count": 1000, "fb_reels_total_plays": 1100},
     )
     # Today snapshot (2026-12-17)
     store.upsert_metrics_batch(
@@ -64,6 +64,7 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
             "fb_reels_total_plays": 1400,
             "post_impressions_unique": 1000,
             "post_video_avg_time_watched": 15000,
+            "post_video_view_time": 18750000,
             "post_video_retention_graph": {"0": 1.0, "1": 0.9, "2": 0.5, "3": 0.45},
             "post_video_likes_by_reaction_type": {"LIKE": 30, "LOVE": 5},
             "post_video_social_actions": {"COMMENT": 4, "SHARE": 6},
@@ -84,6 +85,8 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
             "shares": 3,
             "saved": None,
             "ig_reels_avg_watch_time": 8000,
+            "ig_reels_video_view_total_time": 4000000,
+            "total_interactions": 25,
             "reels_skip_rate": 0.31,
         },
     )
@@ -136,13 +139,27 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
     assert ig_row["avg_watch_sec"] == "8.00"
     assert ig_row["avg_watch_pct"] == ""  # IG has no length_sec -> blank
     assert ig_row["saves"] == ""  # Missing -> blank, NOT 0
+    assert ig_row["reach"] == "400"
+    assert ig_row["total_watch_sec"] == "4000.0"
+    assert ig_row["interactions"] == "25"
+    assert ig_row["comments"] == "2"
+    assert ig_row["shares"] == "3"
+    assert ig_row["initial_plays"] == ""
+    assert ig_row["retention_end"] == ""
     assert ig_row["site_visitors"] == ""  # No Umami rows -> blank, NOT 0
 
     assert fb_row["platform"] == "fb"
     assert fb_row["utm_content"] == "open_a"
-    assert fb_row["plays"] == "1250"
+    assert fb_row["plays"] == "1400"  # total plays incl. replays = Business Suite "Views"
     assert fb_row["plays_incl_replays"] == "1400"
-    assert fb_row["plays_delta_1d"] == "250"
+    assert fb_row["initial_plays"] == "1250"
+    assert fb_row["plays_delta_1d"] == "300"
+    assert fb_row["reach"] == ""  # FB offers no reach for Reels
+    assert fb_row["total_watch_sec"] == "18750.0"
+    assert fb_row["retention_end"] == "0.4500"
+    assert fb_row["interactions"] == "45"  # reactions 35 + comments 4 + shares 6
+    assert fb_row["comments"] == "4"
+    assert fb_row["shares"] == "6"
     assert fb_row["avg_watch_sec"] == "15.00"
     assert fb_row["avg_watch_pct"] == "0.5000"
     assert fb_row["retention_3s"] != ""
