@@ -16,6 +16,8 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from meta_stats.logging_utils import redact_text
+from meta_stats.retention import analyze_retention_graph
+from meta_stats.retention import retention_end as retention_end_of
 
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
 
@@ -166,22 +168,6 @@ def _sum_json_or_num(metrics: dict[str, sqlite3.Row], name: str) -> float | None
     return None
 
 
-def _retention_end(graph: Any) -> float | None:
-    """Last point of Meta's retention curve: the share of plays still watching at the end."""
-    points: list[tuple[int, float]] = []
-    if isinstance(graph, dict):
-        for k, v in graph.items():
-            try:
-                points.append((int(k), float(v)))
-            except (ValueError, TypeError):
-                continue
-    elif isinstance(graph, list):
-        points = [(i, float(v)) for i, v in enumerate(graph) if isinstance(v, (int, float))]
-    if len(points) < 2:
-        return None
-    return max(points)[1]
-
-
 def _social_action(obj: Any, key: str) -> float | None:
     """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
     if not isinstance(obj, dict):
@@ -195,41 +181,6 @@ def _social_action(obj: Any, key: str) -> float | None:
 def _sum_present(*values: float | None) -> float | None:
     present = [v for v in values if v is not None]
     return sum(present) if present else None
-
-
-def _analyze_retention(graph: Any, length_sec: float | None) -> tuple[float | None, float | None]:
-    if not graph:
-        return None, None
-    points: list[tuple[int, float]] = []
-    if isinstance(graph, dict):
-        for k, v in graph.items():
-            try:
-                points.append((int(k), float(v)))
-            except (ValueError, TypeError):
-                continue
-        points.sort(key=lambda item: item[0])
-    elif isinstance(graph, list):
-        for idx, v in enumerate(graph):
-            if isinstance(v, (int, float)):
-                points.append((idx, float(v)))
-    if len(points) < 2:
-        return None, None
-
-    values = [p[1] for p in points]
-    num_intervals = max(1, len(values) - 1)
-    step_sec = (length_sec / num_intervals) if (length_sec and length_sec > 0) else 1.0
-    idx_3s = min(len(values) - 1, max(0, round(3.0 / step_sec)))
-    retention_3s = round(values[idx_3s], 4)
-
-    max_drop = -1.0
-    drop_idx = 1
-    for i in range(1, len(values)):
-        drop = values[i - 1] - values[i]
-        if drop > max_drop:
-            max_drop = drop
-            drop_idx = i
-    biggest_drop_sec = round(drop_idx * step_sec, 1) if max_drop > 0 else None
-    return retention_3s, biggest_drop_sec
 
 
 def _to_int(val: float | None) -> int | None:
@@ -279,8 +230,10 @@ def _compute_metrics_dict(
             avg_watch_sec = round(avg_ms / 1000.0, 2)
 
         ret_graph = _get_json(snap, "post_video_retention_graph")
-        retention_3s, biggest_drop_sec = _analyze_retention(ret_graph, length_sec)
-        end = _retention_end(ret_graph)
+        retention_3s, biggest_drop_sec = analyze_retention_graph(ret_graph, length_sec)
+        if retention_3s is not None:
+            retention_3s = round(retention_3s, 4)
+        end = retention_end_of(ret_graph)
         retention_end = round(end, 4) if end is not None else None
         view_ms = _get_num(snap, "post_video_view_time")
         if view_ms is not None:
