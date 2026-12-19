@@ -240,3 +240,27 @@ def test_redaction_preserves_meta_error_codes_but_masks_url_code_and_password() 
     masked_pw = redact_text(pw_url)
     assert "my_secret_pw" not in masked_pw
     assert "&password=***" in masked_pw
+
+
+def test_low_usage_logged_at_debug_high_usage_at_info(caplog: pytest.LogCaptureFixture) -> None:
+    low = '{"biz_1": [{"type": "pages", "call_count": 1, "total_cputime": 1, "total_time": 1}]}'
+    high = '{"biz_1": [{"type": "pages", "call_count": 60, "total_cputime": 1, "total_time": 1}]}'
+    session = FakeSession(
+        [
+            FakeResponse({"data": []}, headers={"X-Business-Use-Case-Usage": low}),
+            FakeResponse({"data": []}, headers={"X-Business-Use-Case-Usage": high}),
+        ]
+    )
+    client = MetaClient(
+        app_secret="sec",
+        default_token="tok",
+        session=session,  # type: ignore[arg-type]
+        request_interval=0.0,
+    )
+    with caplog.at_level(logging.INFO, logger="meta_stats.meta_client"):
+        client.get("page_1/video_reels")
+        assert not [r for r in caplog.records if "Usage" in r.getMessage()]
+        client.get("page_1/video_reels")
+    usage = [r for r in caplog.records if "Usage" in r.getMessage()]
+    assert len(usage) == 1 and usage[0].levelno == logging.INFO
+    assert client.rate_limit_stopped is False
