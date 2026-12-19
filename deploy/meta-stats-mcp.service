@@ -1,4 +1,4 @@
-# Template: install.md section 6 replaces @REPO_DIR@ with the repo checkout path.
+# Template: deploy/install.sh --with-mcp replaces @REPO_DIR@ with the install directory.
 [Unit]
 Description=meta-stats Read-Only Remote MCP Server
 After=network-online.target
@@ -10,7 +10,7 @@ User=mcpstats
 Group=mcpstats
 WorkingDirectory=@REPO_DIR@
 Environment=META_STATS_MCP_CONFIG=/etc/meta-stats-mcp/config.env
-ExecStart=@REPO_DIR@/.venv-mcp/bin/python -m meta_stats.mcp serve
+ExecStart=@REPO_DIR@/.venv-mcp/bin/meta-stats-mcp serve
 Restart=on-failure
 RestartSec=5
 

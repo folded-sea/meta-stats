@@ -10,7 +10,7 @@ It runs once a day from cron, stores every snapshot in SQLite, and can email you
 
 - **One row per video per day** in `reports/video_report_YYYY-MM-DD.csv` (plus `latest.csv`): plays, plays incl. replays, plays added since yesterday, viewers, average watch time, 3-second retention, biggest drop-off point, skip rate, reactions/likes, comments + shares, saves, follows, site visitors, site visits and visit rate.
 - **Blank, never zero**, when a metric is not available; the `note` column says why. Column definitions are written to `reports/README.md` on every run.
-- **History in SQLite** (`schema.sql`), so you can query trends yourself. Re-running the same day updates rows instead of duplicating them.
+- **History in SQLite** (`meta_stats/schema.sql`), so you can query trends yourself. Re-running the same day updates rows instead of duplicating them.
 - **Email alerts** when the token is invalid or expires within 14 days, a permission is missing, token renewal fails, no run has succeeded for 26 hours, a platform suddenly returns zero videos, or Umami fails two runs in a row. An optional daily report email carries the CSV as an attachment.
 
 ## How it works
@@ -65,9 +65,9 @@ To link videos to site visits, add rows to `/etc/meta-stats/utm_map.csv` (copied
 ## Usage
 
 ```bash
-python -m meta_stats --once          # collect everything and write today's report
-python -m meta_stats --report        # rebuild the CSV from SQLite only, no API calls
-python -m meta_stats --check-token   # show token status and expiry
+meta-stats --once                    # collect everything and write today's report
+meta-stats --report                  # rebuild the CSV from SQLite only, no API calls
+meta-stats --check-token             # show token status and expiry
 ```
 
 Options: `--config`, `--db`, `--reports-dir`, `--utm-map`, `--log-file`, `--date YYYY-MM-DD`. Defaults point to `/etc/meta-stats`, `/var/lib/meta-stats` and `/var/log/meta-stats`.
@@ -77,9 +77,9 @@ Options: `--config`, `--db`, `--reports-dir`, `--utm-map`, `--log-file`, `--date
 `meta_stats.mcp` provides a standalone read-only remote MCP server (with built-in single-user OAuth 2.0 + DCR + PKCE) so Claude can query your local `stats.db` snapshots directly without ever touching Meta tokens or Umami.
 
 ```bash
-python -m meta_stats.mcp hash-password   # generate scrypt hash for /etc/meta-stats-mcp/config.env
-python -m meta_stats.mcp serve           # run on 127.0.0.1:8787 behind nginx or Caddy
-python -m meta_stats.mcp revoke-all      # immediately revoke all issued OAuth tokens
+meta-stats-mcp hash-password     # generate scrypt hash for /etc/meta-stats-mcp/config.env
+meta-stats-mcp serve           # run on 127.0.0.1:8787 behind nginx or Caddy
+meta-stats-mcp revoke-all      # immediately revoke all issued OAuth tokens
 ```
 
 See [deploy/install.md](deploy/install.md) for systemd, reverse-proxy, and Claude custom connector setup. Note: refresh tokens strictly rotate without a grace period; if a network drop happens mid-refresh, simply sign in again.

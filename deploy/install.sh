@@ -155,12 +155,22 @@ if [[ ! -d "${VENV}" ]]; then
 fi
 [[ -x "${VENV}/bin/pip" ]] || die "pip is missing in ${VENV}. Try: sudo apt-get install ${VENV_PKG}"
 as_user "${VENV}/bin/pip" install -q --upgrade pip
-as_user "${VENV}/bin/pip" install -q -r "${APP_DIR}/requirements.txt"
-info "Installed requirements.txt"
-(cd "${APP_DIR}" && as_user "${VENV}/bin/python" -m meta_stats --help >/dev/null) \
-  || die "meta-stats does not start; see the error above."
-info "meta-stats starts OK"
-COLLECT_CMD="cd ${APP_DIR} && ${VENV}/bin/python -m meta_stats"
+
+# Build one wheel from a clean copy of the checkout, so no build files land in the
+# repo, then install it (not editable) into the venv(s).
+BUILD_DIR="$(mktemp -d)"
+trap 'rm -rf -- "${BUILD_DIR}"' EXIT
+tar -C "${APP_DIR}" --exclude=./.git --exclude=./.venv --exclude=./.venv-mcp -cf - . | tar -C "${BUILD_DIR}" -xf -
+mkdir -p "${BUILD_DIR}/dist"
+chown -R "${RUN_USER}:${RUN_GROUP}" "${BUILD_DIR}"
+(cd / && as_user "${VENV}/bin/pip" wheel -q --no-deps -w "${BUILD_DIR}/dist" "${BUILD_DIR}") >/dev/null
+WHEEL="$(ls "${BUILD_DIR}"/dist/meta_stats-*.whl)"
+(cd / && as_user "${VENV}/bin/pip" install -q "${WHEEL}")
+(cd / && as_user "${VENV}/bin/pip" install -q --force-reinstall --no-deps "${WHEEL}")
+info "Installed $(basename "${WHEEL}") into ${VENV}"
+(cd / && as_user "${VENV}/bin/meta-stats" --help >/dev/null) || die "meta-stats does not start; see the error above."
+info "${VENV}/bin/meta-stats starts OK"
+COLLECT_CMD="${VENV}/bin/meta-stats"
 
 # ---------------------------------------------------------------- 4. config
 step "Config"
@@ -189,7 +199,7 @@ step "Daily cron job"
 CRON_HOUR="$(date -d '15:00 UTC' +%-H)"
 CRON_LINE="0 ${CRON_HOUR} * * * ${COLLECT_CMD} --once >> ${LOG_DIR}/cron.log 2>&1"
 CURRENT="$(crontab -u "${RUN_USER}" -l 2>/dev/null || true)"
-CLEANED="$(printf '%s\n' "${CURRENT}" | strip_cron_block | grep -v 'meta_stats --once\|meta-stats --once' || true)"
+CLEANED="$(printf '%s\n' "${CURRENT}" | strip_cron_block | grep -v -e 'meta_stats --once' -e 'meta-stats --once' || true)"
 {
   if [[ -n "${CLEANED//[$'\n']/}" ]]; then printf '%s\n' "${CLEANED}"; fi
   printf '%s\n%s\n%s\n' "${CRON_BEGIN}" "${CRON_LINE}" "${CRON_END}"
@@ -220,7 +230,8 @@ if [[ ${WITH_MCP} -eq 1 ]]; then
   fi
   [[ -d "${MCP_VENV}" ]] || python3 -m venv "${MCP_VENV}"
   "${MCP_VENV}/bin/pip" install -q --upgrade pip
-  "${MCP_VENV}/bin/pip" install -q -r "${APP_DIR}/requirements-mcp.txt"
+  (cd / && "${MCP_VENV}/bin/pip" install -q "${WHEEL}[mcp]")
+  (cd / && "${MCP_VENV}/bin/pip" install -q --force-reinstall --no-deps "${WHEEL}")
   chown -R root:root "${MCP_VENV}"
   info "${MCP_VENV} (root-owned) ready"
 
@@ -271,7 +282,7 @@ if [[ ${#MISSING[@]} -gt 0 ]]; then
 else
   info "Running --check-token as ${RUN_USER}"
   set +e
-  (cd "${APP_DIR}" && as_user "${VENV}/bin/python" -m meta_stats --check-token) 2>&1 | sed 's/^/    | /'
+  (cd / && as_user "${VENV}/bin/meta-stats" --check-token) 2>&1 | sed 's/^/    | /'
   CHECK_RC=${PIPESTATUS[0]}
   set -e
   if [[ ${CHECK_RC} -eq 0 ]]; then
@@ -290,16 +301,16 @@ echo
 echo "Next steps:"
 if [[ ${TOKEN_OK} -eq 1 ]]; then
   echo "  - Optional: run one collection now instead of waiting:"
-  echo "      cd ${APP_DIR} && sudo -u ${RUN_USER} ${VENV}/bin/python -m meta_stats --once"
+  echo "      sudo -u ${RUN_USER} ${VENV}/bin/meta-stats --once"
 else
   echo "  1. Fill in your Meta app and token (Umami and SMTP are optional):"
   echo "       sudoedit ${CONF_FILE}"
   echo "  2. Check the token (or just run this script again):"
-  echo "       cd ${APP_DIR} && sudo -u ${RUN_USER} ${VENV}/bin/python -m meta_stats --check-token"
+  echo "       sudo -u ${RUN_USER} ${VENV}/bin/meta-stats --check-token"
 fi
 if [[ ${WITH_MCP} -eq 1 && ${MCP_READY} -eq 0 ]]; then
   echo "  MCP server:"
-  echo "    a. Password hash:  cd ${APP_DIR} && ${MCP_VENV}/bin/python -m meta_stats.mcp hash-password"
+  echo "    a. Password hash:  sudo ${MCP_VENV}/bin/meta-stats-mcp hash-password"
   echo "    b. Optional TOTP:  ${MCP_VENV}/bin/python -c 'import pyotp; print(pyotp.random_base32())'"
   echo "    c. Fill in MCP_DOMAIN and MCP_PASSWORD_HASH:  sudoedit ${MCP_CONF_FILE}"
   echo "    d. Start it:  sudo systemctl start meta-stats-mcp   (or run this script again with --with-mcp)"

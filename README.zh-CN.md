@@ -10,7 +10,7 @@
 
 - **每条视频每天一行**，写在 `reports/video_report_YYYY-MM-DD.csv`（另有一份 `latest.csv`）：播放、含重播的播放、比昨天新增的播放、观看人数、平均观看时长、3 秒留存、流失最多的时间点、跳过率、点赞/心情、评论加分享、收藏、关注、网站访客、访问次数和访问率。
 - **没有数据就留空，不填 0**，`note` 列写明原因。每次运行都会把各列的含义写进 `reports/README.md`。
-- **历史数据存在 SQLite**（见 `schema.sql`），可以自己查趋势。同一天重跑只更新，不产生重复行。
+- **历史数据存在 SQLite**（见 `meta_stats/schema.sql`），可以自己查趋势。同一天重跑只更新，不产生重复行。
 - **邮件告警**：令牌失效或 14 天内到期、缺权限、令牌续期失败、超过 26 小时没有成功运行、某个平台突然返回 0 条视频、Umami 连续两次失败，都会发邮件；还可以每天发一封带 CSV 附件的报告邮件。
 
 ## 工作方式
@@ -65,9 +65,9 @@ sudo bash deploy/install.sh
 ## 用法
 
 ```bash
-python -m meta_stats --once          # 拉取全部数据并生成当天报告
-python -m meta_stats --report        # 只用 SQLite 里的数据重新生成 CSV，不调接口
-python -m meta_stats --check-token   # 查看令牌状态和到期时间
+meta-stats --once                    # 拉取全部数据并生成当天报告
+meta-stats --report                  # 只用 SQLite 里的数据重新生成 CSV，不调接口
+meta-stats --check-token             # 查看令牌状态和到期时间
 ```
 
 其他参数：`--config`、`--db`、`--reports-dir`、`--utm-map`、`--log-file`、`--date YYYY-MM-DD`。默认路径在 `/etc/meta-stats`、`/var/lib/meta-stats` 和 `/var/log/meta-stats`。
@@ -77,9 +77,9 @@ python -m meta_stats --check-token   # 查看令牌状态和到期时间
 `meta_stats.mcp` 提供独立的只读远程 MCP 服务（自带单用户 OAuth 2.0 + DCR + PKCE），让 Claude 直接查询本地 `stats.db` 快照，不碰 Meta token 也不接 Umami。
 
 ```bash
-python -m meta_stats.mcp hash-password   # 生成 scrypt 密码哈希填入 /etc/meta-stats-mcp/config.env
-python -m meta_stats.mcp serve           # 监听 127.0.0.1:8787，经 nginx 或 Caddy 提供 HTTPS
-python -m meta_stats.mcp revoke-all      # 一键作废所有已签发令牌
+meta-stats-mcp hash-password     # 生成 scrypt 密码哈希填入 /etc/meta-stats-mcp/config.env
+meta-stats-mcp serve           # 监听 127.0.0.1:8787，经 nginx 或 Caddy 提供 HTTPS
+meta-stats-mcp revoke-all      # 一键作废所有已签发令牌
 ```
 
 systemd 加固、反向代理与 Claude 添加自定义连接器的完整步骤见 [deploy/install.md](deploy/install.md)。注：refresh token 采用严格轮换（无宽限期），若刷新瞬间断网，重新登录一次即可。
