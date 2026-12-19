@@ -87,6 +87,7 @@ sudo ss -ltnp | grep 8787                   # 应只监听 127.0.0.1:8787
 
 - nginx + certbot：参考 `deploy/nginx-mcp.conf.example`，然后 `sudo certbot --nginx -d <YOUR_MCP_HOST>`。
 - Caddy：参考 `deploy/Caddyfile.example`，Caddy 会自己签发和续期证书。
+- Caddy 跑在 Docker 容器里：见下面的 [Caddy 跑在 Docker 容器里时](#caddy-跑在-docker-容器里时)。
 
 从外部检查：
 
@@ -97,6 +98,25 @@ curl -s https://<YOUR_MCP_HOST>/.well-known/oauth-authorization-server
 ```
 
 在 Claude 里添加：**Customize → Connectors → Add custom connector**，URL 填 `https://<YOUR_MCP_HOST>/mcp`，Authentication 选 **Sign in now**，OAuth client 选 **Register automatically**，然后点 **Connect**，用密码（和 TOTP 验证码）登录。只在自己刚点了 **Connect** 之后才在登录页输密码，别人发来的链接不要填。
+
+### Caddy 跑在 Docker 容器里时
+
+如果 Caddy 跑在 Docker 容器里（比如一个已经承载你其他站点的 docker-compose 栈），它访问不到宿主机的 `127.0.0.1:8787`：在容器里，127.0.0.1 指的是容器自己。改让 MCP 服务监听 Caddy 所在 Docker 网络的网关地址。这个地址只存在于这台服务器上，端口仍然不会暴露到公网，你的其他站点也不受影响。
+
+1. 查出网络的网关和网段（把 `caddy` 换成你的 Caddy 容器名，见 `sudo docker ps`）：
+
+   ```bash
+   sudo docker inspect caddy -f '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{$v.Gateway}} {{$v.IPAddress}}{{end}}'
+   sudo docker network inspect <network> -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+   ```
+
+2. 在 `/etc/meta-stats-mcp/config.env` 里，把 `MCP_HOST` 设为网关（例如 `172.18.0.1`），`MCP_TRUSTED_PROXIES` 设为网段（例如 `172.18.0.0/16`）。后者让登录锁定看到访客的真实地址，而不是 Caddy 的地址。然后 `sudo systemctl restart meta-stats-mcp`，用 `sudo ss -ltnp | grep 8787` 确认只监听网关地址。
+3. 只有 `sudo ufw status` 显示 `Status: active` 时才需要这一步：只放行这个网段访问该端口，`sudo ufw allow from 172.18.0.0/16 to 172.18.0.1 port 8787 proto tcp`。ufw 没开就跳过。
+4. 以 `deploy/meta-stats-mcp.caddy.example` 为模板给 Caddy 加一个站点（只放行 MCP 的路径，其余返回 404）。如果你的 Caddyfile 会读入 `/srv/sites/*.caddy`，就把它存成 `/srv/sites/meta-stats-mcp.caddy`；否则把这段加进 Caddyfile。然后重新加载 Caddy，compose 栈的写法是：`sudo docker compose ... exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`。
+
+对 Caddy 所在的栈执行过 `docker compose down` 之后，网络会重新创建，网关和网段可能变化。重新跑一遍第 1 步的两条命令；如果变了，同步更新 `MCP_HOST`、`MCP_TRUSTED_PROXIES`、ufw 规则和 Caddy 站点里的地址，再重启 `meta-stats-mcp`、重新加载 Caddy。
+
+如果 DNS 在 Cloudflare，MCP 子域名的 A 记录请设为**仅 DNS**（灰色云）。这样 Caddy 直接签发证书、直接看到访客的真实地址，Cloudflare 代理的超时和缓冲也不会影响 MCP 的长连接响应。如果改成代理（橙色云），SSL/TLS 要选 **Full (strict)**，而且所有请求都会从 Cloudflare 的地址到达 Caddy：登录锁定和 IP 白名单就要改用 Cloudflare 的 `CF-Connecting-IP` 头（或 Cloudflare 的 WAF 规则）。
 
 立即让所有客户端退出登录：
 

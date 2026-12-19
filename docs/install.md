@@ -87,6 +87,7 @@ Put it behind HTTPS (check first which program owns ports 80/443: `sudo ss -ltnp
 
 - nginx + certbot: start from `deploy/nginx-mcp.conf.example`, then `sudo certbot --nginx -d <YOUR_MCP_HOST>`.
 - Caddy: start from `deploy/Caddyfile.example`; Caddy issues and renews certificates itself.
+- Caddy in a Docker container: see [Behind Caddy in a Docker container](#behind-caddy-in-a-docker-container) below.
 
 Check it from outside:
 
@@ -97,6 +98,25 @@ curl -s https://<YOUR_MCP_HOST>/.well-known/oauth-authorization-server
 ```
 
 Add it in Claude: **Customize → Connectors → Add custom connector**, URL `https://<YOUR_MCP_HOST>/mcp`, Authentication **Sign in now**, OAuth client **Register automatically**, then **Connect** and sign in with your password (and TOTP code). Only type your password on the login page right after you pressed **Connect** yourself; never on a link someone sent you.
+
+### Behind Caddy in a Docker container
+
+If Caddy runs in a Docker container (for example a docker-compose stack that already serves your other sites), it cannot reach `127.0.0.1:8787` on the host: inside the container, 127.0.0.1 is the container itself. Let the MCP server listen on the gateway address of Caddy's Docker network instead. That address exists only on this server, so the port is still not reachable from the internet, and nothing about your other sites changes.
+
+1. Find the network's gateway and subnet (replace `caddy` with your Caddy container's name, see `sudo docker ps`):
+
+   ```bash
+   sudo docker inspect caddy -f '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{$v.Gateway}} {{$v.IPAddress}}{{end}}'
+   sudo docker network inspect <network> -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+   ```
+
+2. In `/etc/meta-stats-mcp/config.env`, set `MCP_HOST` to the gateway (for example `172.18.0.1`) and `MCP_TRUSTED_PROXIES` to the subnet (for example `172.18.0.0/16`). The second one lets the login lockout see each visitor's real address instead of Caddy's. Then `sudo systemctl restart meta-stats-mcp` and check `sudo ss -ltnp | grep 8787` shows only the gateway address.
+3. Only when `sudo ufw status` shows `Status: active`: allow only that subnet to reach the port, `sudo ufw allow from 172.18.0.0/16 to 172.18.0.1 port 8787 proto tcp`. With ufw inactive, skip this step.
+4. Add a site to Caddy, starting from `deploy/meta-stats-mcp.caddy.example` (it passes only the MCP paths and answers 404 for anything else). If your Caddyfile imports `/srv/sites/*.caddy`, save it there as `meta-stats-mcp.caddy`; otherwise add the block to your Caddyfile. Then reload Caddy, for a compose stack: `sudo docker compose ... exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
+
+After any `docker compose down` of Caddy's stack, the network is created again and can get another gateway and subnet. Run the two commands in step 1 again; if they changed, update `MCP_HOST`, `MCP_TRUSTED_PROXIES`, the ufw rule and the address in the Caddy site, then restart `meta-stats-mcp` and reload Caddy.
+
+If your DNS is on Cloudflare, create the MCP host's A record as **DNS only** (grey cloud). Caddy then gets its certificate and the real client addresses directly, and Cloudflare's proxy timeouts and buffering stay out of the long-lived MCP responses. If you proxy it (orange cloud) instead, set SSL/TLS to **Full (strict)**, and note that every request then reaches Caddy from Cloudflare's addresses: the login lockout and any IP allowlist would need Cloudflare's `CF-Connecting-IP` header (or Cloudflare WAF rules) instead.
 
 To sign out every client immediately:
 
