@@ -33,11 +33,12 @@ Umami 和 SMTP 均为可选配置：全留空时仅采集 Meta 数据并生成�
 
 ## 快速开始
 
-Debian / Ubuntu 上可以用平时登录的普通用户一条命令完成部署说明第二到四节（可重复运行，不碰任何密钥）：
+Debian / Ubuntu 上先自己拉取代码（任意仓库地址、任意目录），再用平时登录的普通用户在仓库目录里一条命令完成部署说明第二到四节的其余步骤（可重复运行，不碰任何密钥）：
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lishuai9584/meta-stats/main/deploy/install.sh
-sudo bash install.sh
+git clone <你的仓库地址> /opt/meta-stats   # 需要对该目录有写权限
+cd /opt/meta-stats
+sudo bash deploy/install.sh
 ```
 
 完整的分步说明见 [deploy/install.md](deploy/install.md)。手动安装的简要步骤：

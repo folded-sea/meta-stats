@@ -58,19 +58,24 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
 
 ### 一键安装（Debian / Ubuntu，推荐）
 
-用服务器上平时登录的普通用户执行（不要先切到 root）：
+用服务器上平时登录的普通用户执行（不要先切到 root）。先自己拉取代码（任意仓库地址、任意目录，下面以 `/opt/meta-stats` 为例），再在仓库目录里运行安装脚本：
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/lishuai9584/meta-stats/main/deploy/install.sh
-sudo bash install.sh
+# 1. 拉取代码（换成你自己的仓库地址）
+sudo mkdir -p /opt/meta-stats && sudo chown "$USER" /opt/meta-stats
+git clone https://github.com/<你的账号>/meta-stats.git /opt/meta-stats
+
+# 2. 在仓库目录里一键安装
+cd /opt/meta-stats
+sudo bash deploy/install.sh
 ```
 
-脚本会完成本节第 1–3 步和第四节：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`git`、`cron`，创建目录，用 HTTPS 克隆公开仓库（已存在则 `git pull`），建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务。
+脚本不克隆、不拉取代码，以它所在的仓库目录作为安装目录，完成本节第 2（建 venv 和装依赖）–3 步和第四节：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`cron`，创建数据、日志和配置目录，建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务。
 
 - **不创建 `metastats` 用户**：目录、venv、配置和定时任务都归运行 `sudo` 的那个登录用户（下文命令里的 `sudo -u metastats` 换成直接用这个用户运行即可）。用 root 直接运行会打印提醒，但不阻止。
-- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）也可以直接再跑一次，脚本会补齐缺的部分。有本地改动（如 `utm_map.csv`）时跳过 `git pull`，不丢改动。
-- **不碰任何密钥**：跑完后编辑 `/etc/meta-stats/config.env`，再按第三节运行 `--check-token` 和 `--once`。
-- 第六节（MCP 服务）还没有自动化，仍按手动步骤做。
+- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）可以直接再跑一次，脚本会补齐缺的部分。之后更新代码自己 `git pull`，再跑一次脚本即可。
+- **不碰任何密钥**：跑完后编辑 `/etc/meta-stats/config.env`，再按脚本最后打印的命令运行 `--check-token` 和 `--once`。
+- 第六节（MCP 服务）还没有自动化，仍按手动步骤做；其中 systemd 服务文件默认代码在 `/opt/meta-stats`。
 
 以下第 1–4 步是手动安装方式。
 
@@ -181,7 +186,7 @@ sudo crontab -l -u metastats
 
 默认每天太平洋时间早上 7:00 执行一次。Debian / Ubuntu 自带的 cron 不支持 `CRON_TZ`（会按服务器时区执行），这时改为 `0 15 * * *`（UTC 15:00，即太平洋时间 7:00，夏令时 8:00）。一键安装脚本会自动按服务器时区换算。
 
-定时任务必须先 `cd /opt/meta-stats` 再运行，否则 cron 在家目录下找不到 `meta_stats` 模块。
+定时任务必须先 `cd` 到仓库目录再运行，否则 cron 在家目录下找不到 `meta_stats` 模块。
 
 ---
 
