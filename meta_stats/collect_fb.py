@@ -24,7 +24,6 @@ FB_REEL_STABLE_METRICS = (
     "blue_reels_play_count",
     "fb_reels_total_plays",
     "fb_reels_replay_count",
-    "post_impressions_unique",
     "post_video_avg_time_watched",
     "post_video_view_time",
     "post_video_retention_graph",
@@ -32,6 +31,16 @@ FB_REEL_STABLE_METRICS = (
     "post_video_social_actions",
     "post_video_followers",
 )
+
+# Unique viewers. Meta deprecated post_impressions_unique on 2025-06-15 (the API now
+# answers "(#100) The value must be a valid insights metric") and names
+# post_total_media_view_unique as its alternative:
+# https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics
+# The video_insights reference does not list that alternative yet, so it is asked for
+# on its own: if Meta rejects it, viewers stay blank and it is not asked again this run.
+FB_REEL_VIEWERS_METRIC = "post_total_media_view_unique"
+FB_DEPRECATED_VIEWERS_METRIC = "post_impressions_unique"
+INVALID_METRIC_ERROR_CODE = 100
 
 FB_REGULAR_VIDEO_METRICS = (
     "total_video_views",
@@ -148,6 +157,34 @@ def _fetch_fb_insights(
     return results, notes
 
 
+def _fetch_fb_viewers(
+    client: MetaClient,
+    video_id: str,
+    page_token: str,
+) -> tuple[Any, bool]:
+    """Fetch the unique-viewers metric. Returns (value, supported)."""
+    try:
+        payload = client.get(
+            f"{video_id}/video_insights",
+            params={"metric": FB_REEL_VIEWERS_METRIC, "period": "lifetime"},
+            access_token=page_token,
+        )
+    except (MetaTokenError, MetaPermissionError, MetaRateLimitError):
+        raise
+    except MetaAPIError as exc:
+        if exc.code == INVALID_METRIC_ERROR_CODE:
+            logger.warning(
+                "FB %s is not accepted for reels (%s); viewers stay blank and it is skipped for this run",
+                FB_REEL_VIEWERS_METRIC,
+                exc,
+            )
+            return None, False
+        logger.warning("FB %s failed for video %s: %s", FB_REEL_VIEWERS_METRIC, video_id, exc)
+        return None, True
+    data = payload.get("data") or []
+    return (_extract_insight_value(data[0]) if data else None), True
+
+
 def collect_fb_reels(
     client: MetaClient,
     store: Store,
@@ -192,6 +229,7 @@ def collect_fb_reels(
             break
 
     # 2. Enrich each reel and fetch insights
+    viewers_metric_supported = True
     for reel in raw_reels:
         video_id = str(reel.get("id") or "").strip()
         if not video_id:
@@ -236,6 +274,14 @@ def collect_fb_reels(
             metrics, notes = _fetch_fb_insights(
                 client, video_id, page_token, FB_REEL_STABLE_METRICS
             )
+            if viewers_metric_supported:
+                viewers, viewers_supported = _fetch_fb_viewers(client, video_id, page_token)
+                if viewers_supported:
+                    metrics[FB_REEL_VIEWERS_METRIC] = viewers
+                else:
+                    viewers_metric_supported = False
+            if not viewers_metric_supported:
+                notes.append("FB viewers unavailable: Meta no longer provides a unique-viewers metric for reels")
             store.upsert_metrics_batch(
                 platform="fb",
                 video_id=video_id,

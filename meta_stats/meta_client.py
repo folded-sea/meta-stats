@@ -99,6 +99,7 @@ class MetaClient:
         retry_delays: tuple[float, ...] = (10.0, 60.0),
         timeout: float = 30.0,
         usage_stop_threshold: float = 80.0,
+        usage_notice_threshold: float = 50.0,
     ) -> None:
         self.app_secret = app_secret
         self.default_token = default_token
@@ -107,6 +108,8 @@ class MetaClient:
         self.retry_delays = retry_delays
         self.timeout = timeout
         self.usage_stop_threshold = usage_stop_threshold
+        # Usage below this is logged at DEBUG only; at or above it, INFO; above the stop threshold, WARNING.
+        self.usage_notice_threshold = usage_notice_threshold
 
         self.request_count = 0
         self.rate_limit_stopped = False
@@ -129,7 +132,8 @@ class MetaClient:
         if buc_header:
             self.last_business_usage = buc_header
             buc_pct = parse_usage_header(buc_header)
-            logger.info(
+            logger.log(
+                logging.INFO if buc_pct >= self.usage_notice_threshold else logging.DEBUG,
                 "Meta X-Business-Use-Case-Usage max=%.1f%% raw=%s",
                 buc_pct,
                 buc_header,
@@ -145,7 +149,12 @@ class MetaClient:
         if app_header:
             self.last_app_usage = app_header
             app_pct = parse_usage_header(app_header)
-            logger.info("Meta X-App-Usage max=%.1f%% raw=%s", app_pct, app_header)
+            logger.log(
+                logging.INFO if app_pct >= self.usage_notice_threshold else logging.DEBUG,
+                "Meta X-App-Usage max=%.1f%% raw=%s",
+                app_pct,
+                app_header,
+            )
             if app_pct > self.usage_stop_threshold:
                 self.rate_limit_stopped = True
                 logger.warning(
