@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from meta_stats.retention import analyze_retention_graph
-from meta_stats.retention import retention_end as retention_end_of
+from meta_stats.fb_metrics import analyze_retention_graph, social_action
+from meta_stats.fb_metrics import retention_end as retention_end_of
 from meta_stats.store import Store
 
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
@@ -78,8 +78,8 @@ Meta metrics are cumulative (lifetime since publish); Umami metrics are summed d
 | `skip_rate` | IG `reels_skip_rate` (estimated 3-second skip rate). |
 | `interactions` | IG: `total_interactions`; FB: `reactions_or_likes + comments_shares`, which is how Business Suite counts interactions. |
 | `reactions_or_likes` | FB: sum of `post_video_likes_by_reaction_type`; IG: `likes`. |
-| `comments` | IG: `comments`; FB: the `COMMENT` part of `post_video_social_actions` when Meta breaks it down, else blank. |
-| `shares` | IG: `shares`; FB: the `SHARE` part of `post_video_social_actions` when Meta breaks it down, else blank. |
+| `comments` | IG: `comments`; FB: the `COMMENT` part of `post_video_social_actions` when Meta breaks it down by type (`0` when that type is absent from the breakdown), else blank. |
+| `shares` | IG: `shares`; FB: the `SHARE` part of `post_video_social_actions` when Meta breaks it down by type (`0` when that type is absent from the breakdown), else blank. |
 | `comments_shares` | FB: `post_video_social_actions` (comments + shares combined); IG: `comments + shares`. |
 | `saves` | IG: `saved`; FB: blank. |
 | `follows` | FB: `post_video_followers`; IG: blank. |
@@ -160,16 +160,6 @@ def _sum_json_or_num(metrics: dict[str, Any], name: str) -> float | None:
                 total += float(v)
                 found = True
         return total if found else None
-    return None
-
-
-def _social_action(obj: Any, key: str) -> float | None:
-    """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
-    if not isinstance(obj, dict):
-        return None
-    for k, v in obj.items():
-        if str(k).upper() == key and isinstance(v, (int, float)):
-            return float(v)
     return None
 
 
@@ -278,8 +268,8 @@ def generate_report(
             if comments_shares is not None:
                 notes.append("FB comments+shares combined")
             social = _get_json(today_m, "post_video_social_actions")
-            comments = _social_action(social, "COMMENT")
-            shares = _social_action(social, "SHARE")
+            comments = social_action(social, "COMMENT")
+            shares = social_action(social, "SHARE")
             interactions = _sum_present(reactions_or_likes, comments_shares)
 
             follows = _get_num(today_m, "post_video_followers")

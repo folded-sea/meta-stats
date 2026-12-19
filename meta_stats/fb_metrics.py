@@ -1,4 +1,4 @@
-"""Facebook Reel retention curve (post_video_retention_graph), shared by the CSV report and MCP."""
+"""Facebook Reel metric helpers shared by the CSV report and the MCP server."""
 
 from __future__ import annotations
 
@@ -67,3 +67,21 @@ def retention_end(graph: Any) -> float | None:
         return None
     return max(points)[1]
 
+
+
+SOCIAL_ACTION_TYPES = ("COMMENT", "SHARE")
+
+
+def social_action(obj: Any, key: str) -> float | None:
+    """One action type (COMMENT or SHARE) from FB post_video_social_actions.
+
+    When Meta breaks the value down by type, a type it leaves out had no actions, so it
+    counts as 0. When there is no breakdown (a plain number or nothing), it is unknown.
+    """
+    if not isinstance(obj, dict):
+        return None
+    counts = {str(k).upper(): v for k, v in obj.items()}
+    if not any(t in counts for t in SOCIAL_ACTION_TYPES):
+        return None
+    value = counts.get(key, 0)
+    return float(value) if isinstance(value, (int, float)) else None

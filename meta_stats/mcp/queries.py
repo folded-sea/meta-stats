@@ -15,9 +15,9 @@ from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+from meta_stats.fb_metrics import analyze_retention_graph, social_action
+from meta_stats.fb_metrics import retention_end as retention_end_of
 from meta_stats.logging_utils import redact_text
-from meta_stats.retention import analyze_retention_graph
-from meta_stats.retention import retention_end as retention_end_of
 
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
 
@@ -168,16 +168,6 @@ def _sum_json_or_num(metrics: dict[str, sqlite3.Row], name: str) -> float | None
     return None
 
 
-def _social_action(obj: Any, key: str) -> float | None:
-    """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
-    if not isinstance(obj, dict):
-        return None
-    for k, v in obj.items():
-        if str(k).upper() == key and isinstance(v, (int, float)):
-            return float(v)
-    return None
-
-
 def _sum_present(*values: float | None) -> float | None:
     present = [v for v in values if v is not None]
     return sum(present) if present else None
@@ -246,8 +236,8 @@ def _compute_metrics_dict(
         if comments_shares is not None:
             notes.append("FB comments+shares combined")
         social = _get_json(snap, "post_video_social_actions")
-        comments = _social_action(social, "COMMENT")
-        shares = _social_action(social, "SHARE")
+        comments = social_action(social, "COMMENT")
+        shares = social_action(social, "SHARE")
         interactions = _sum_present(reactions_or_likes, comments_shares)
         follows = _get_num(snap, "post_video_followers")
 

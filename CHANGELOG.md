@@ -12,6 +12,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Fixed
 
+- Facebook `comments` and `shares`: when Meta breaks `post_video_social_actions` down by type, a type it leaves out (for example `SHARE` when only `COMMENT` is present) is `0`, not blank.
 - Facebook Reels: `post_total_media_view_unique` (the optional `viewers` metric) is asked without retries. Meta answered it with HTTP 500 for every Reel on a real Page, and the usual retries (10 s, then 60 s) added about 70 seconds per Reel. Now the first error of any kind, other than a token, permission or rate-limit error, stops it for the rest of the run, `viewers` stays blank for Facebook and the `note` says "FB viewers unavailable: Meta returns an error for this metric on reels". Retries for every other request are unchanged.
 - Docs: Meta's deprecated-metrics table lists no replacement for Reels reach, so Facebook `viewers` is expected to stay blank. The 0.1.1 entry no longer gives a deprecation date that could not be confirmed.
 
