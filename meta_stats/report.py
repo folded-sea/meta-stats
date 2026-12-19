@@ -57,7 +57,7 @@ Meta metrics are cumulative (lifetime since publish); Umami metrics are summed d
 | `plays` | FB: `blue_reels_play_count` (excludes replays; verify vs Business Suite during acceptance); IG: `views`. |
 | `plays_incl_replays` | FB: `fb_reels_total_plays` (includes replays); IG: blank. |
 | `plays_delta_1d` | `plays` today minus `plays` yesterday (blank if either day is missing). |
-| `viewers` | FB: `post_total_media_view_unique` (older snapshots: `post_impressions_unique`, deprecated by Meta in 2025; blank when Meta returns neither); IG: `viewers` (falls back to `reach` when unavailable, noted in `note`). |
+| `viewers` | FB: `post_total_media_view_unique` (older snapshots: `post_impressions_unique`, since deprecated by Meta; blank when Meta returns neither); IG: `viewers` (falls back to `reach` when unavailable, noted in `note`). |
 | `avg_watch_sec` | Average watch time in seconds (FB: `post_video_avg_time_watched / 1000`; IG: `ig_reels_avg_watch_time / 1000`). |
 | `avg_watch_pct` | `avg_watch_sec / length_sec` (blank when video length is unavailable, e.g. IG). |
 | `retention_3s` | Approximate retention percentage around 3 seconds from FB `post_video_retention_graph`. |

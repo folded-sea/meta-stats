@@ -30,6 +30,7 @@ class StubMetaClient(MetaClient):
         params: dict[str, Any] | None = None,
         access_token: str | None = None,
         include_proof: bool = True,
+        retry: bool = True,
     ) -> dict[str, Any]:
         self.last_call = (path, dict(params or {}))
         return self._response

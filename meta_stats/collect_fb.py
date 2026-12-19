@@ -32,15 +32,16 @@ FB_REEL_STABLE_METRICS = (
     "post_video_followers",
 )
 
-# Unique viewers. Meta deprecated post_impressions_unique on 2025-06-15 (the API now
-# answers "(#100) The value must be a valid insights metric") and names
+# Unique viewers. Meta deprecated post_impressions_unique (the API now answers
+# "(#100) The value must be a valid insights metric") and, for Page posts, names
 # post_total_media_view_unique as its alternative:
 # https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics
-# The video_insights reference does not list that alternative yet, so it is asked for
-# on its own: if Meta rejects it, viewers stay blank and it is not asked again this run.
+# For Reels that table lists no replacement, and the video_insights reference does not
+# list the alternative for Reels either. It is still asked for on its own, once and without
+# retries, in case Meta starts to answer it: on any error (#100, or HTTP 500 as seen on
+# real Pages) viewers stay blank and it is not asked again this run.
 FB_REEL_VIEWERS_METRIC = "post_total_media_view_unique"
 FB_DEPRECATED_VIEWERS_METRIC = "post_impressions_unique"
-INVALID_METRIC_ERROR_CODE = 100
 
 FB_REGULAR_VIDEO_METRICS = (
     "total_video_views",
@@ -162,25 +163,30 @@ def _fetch_fb_viewers(
     video_id: str,
     page_token: str,
 ) -> tuple[Any, bool]:
-    """Fetch the unique-viewers metric. Returns (value, supported)."""
+    """Fetch the optional unique-viewers metric. Returns (value, supported).
+
+    Meta's video_insights reference does not list this metric for reels, and in
+    practice Meta may answer it with an error (#100 or HTTP 500). It is optional, so
+    it is asked once without retries; on any error other than a token, permission or
+    rate-limit error, supported is False and the caller stops asking for this run.
+    """
     try:
         payload = client.get(
             f"{video_id}/video_insights",
             params={"metric": FB_REEL_VIEWERS_METRIC, "period": "lifetime"},
             access_token=page_token,
+            retry=False,
         )
     except (MetaTokenError, MetaPermissionError, MetaRateLimitError):
         raise
     except MetaAPIError as exc:
-        if exc.code == INVALID_METRIC_ERROR_CODE:
-            logger.warning(
-                "FB %s is not accepted for reels (%s); viewers stay blank and it is skipped for this run",
-                FB_REEL_VIEWERS_METRIC,
-                exc,
-            )
-            return None, False
-        logger.warning("FB %s failed for video %s: %s", FB_REEL_VIEWERS_METRIC, video_id, exc)
-        return None, True
+        logger.warning(
+            "FB %s failed for video %s (%s); viewers stay blank and it is skipped for the rest of this run",
+            FB_REEL_VIEWERS_METRIC,
+            video_id,
+            exc,
+        )
+        return None, False
     data = payload.get("data") or []
     return (_extract_insight_value(data[0]) if data else None), True
 
@@ -281,7 +287,7 @@ def collect_fb_reels(
                 else:
                     viewers_metric_supported = False
             if not viewers_metric_supported:
-                notes.append("FB viewers unavailable: Meta no longer provides a unique-viewers metric for reels")
+                notes.append("FB viewers unavailable: Meta returns an error for this metric on reels")
             store.upsert_metrics_batch(
                 platform="fb",
                 video_id=video_id,

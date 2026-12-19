@@ -26,6 +26,7 @@ class MockMetaClient(MetaClient):
     def __init__(self, handler: Any) -> None:
         super().__init__(app_secret="sec", default_token="tok", request_interval=0.0)
         self._handler = handler
+        self.retry_flags: list[tuple[Any, bool]] = []
 
     def get(
         self,
@@ -33,8 +34,10 @@ class MockMetaClient(MetaClient):
         params: dict[str, Any] | None = None,
         access_token: str | None = None,
         include_proof: bool = True,
+        retry: bool = True,
     ) -> dict[str, Any]:
         self.request_count += 1
+        self.retry_flags.append(((params or {}).get("metric"), retry))
         return self._handler(path, params or {}, access_token)
 
 
@@ -136,6 +139,53 @@ def test_fb_viewers_metric_rejected_once_then_skipped(tmp_path: Path) -> None:
     assert viewer_calls == ["fb_a/video_insights"]
     assert all("FB viewers unavailable" in " ".join(n) for n in res.video_notes.values())
     snaps = store.get_snapshots_for_date("2026-12-17")[("fb", "fb_b")]
+    assert "post_total_media_view_unique" not in snaps
+    store.close()
+
+
+def test_fb_viewers_server_error_not_retried_and_skipped_for_run(tmp_path: Path) -> None:
+    """HTTP 500 on the optional viewers metric: no retry, asked once per run, other metrics unaffected."""
+    reels = {
+        "data": [
+            {"id": "fb_a", "updated_time": "2026-12-17T10:00:00+0000"},
+            {"id": "fb_b", "updated_time": "2026-12-16T10:00:00+0000"},
+            {"id": "fb_c", "updated_time": "2026-12-15T10:00:00+0000"},
+        ]
+    }
+    video_insights = _load_fixture("fb_video_insights.json")
+    viewer_calls: list[str] = []
+
+    def handler(path: str, params: dict[str, Any], _token: str | None) -> dict[str, Any]:
+        if path == "page_1/video_reels":
+            return reels
+        if path in ("fb_a", "fb_b", "fb_c"):
+            return {"id": path, "created_time": "2026-12-15T10:00:00+0000", "length": 12}
+        if path.endswith("/video_insights"):
+            if params["metric"] == "post_total_media_view_unique":
+                viewer_calls.append(path)
+                raise MetaAPIError("Meta server error HTTP 500", http_status=500)
+            return video_insights
+        raise AssertionError(f"Unexpected path: {path}")
+
+    client = MockMetaClient(handler)
+    store = Store(tmp_path / "stats.db")
+    res = collect_fb_reels(
+        client,
+        store,
+        page_id="page_1",
+        page_token="page_tok",
+        snapshot_date="2026-12-17",
+        now=datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc),
+    )
+    assert res.videos_ok == 3 and res.videos_failed == 0
+    assert viewer_calls == ["fb_a/video_insights"]
+    assert ("post_total_media_view_unique", False) in client.retry_flags
+    # every other request keeps the normal retry behaviour
+    assert all(retry for metric, retry in client.retry_flags if metric != "post_total_media_view_unique")
+    for notes in res.video_notes.values():
+        assert "FB viewers unavailable: Meta returns an error for this metric on reels" in notes
+    snaps = store.get_snapshots_for_date("2026-12-17")[("fb", "fb_c")]
+    assert snaps["blue_reels_play_count"]["value_num"] == 1200.0
     assert "post_total_media_view_unique" not in snaps
     store.close()
 

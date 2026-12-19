@@ -10,11 +10,16 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - Docs and `deploy/meta-stats-mcp.caddy.example` for running the MCP server behind Caddy in a Docker container: listen on the Docker network gateway, trust its subnet, pass only the MCP paths.
 - The MCP systemd unit starts after `docker.service` when Docker is installed.
 
+### Fixed
+
+- Facebook Reels: `post_total_media_view_unique` (the optional `viewers` metric) is asked without retries. Meta answered it with HTTP 500 for every Reel on a real Page, and the usual retries (10 s, then 60 s) added about 70 seconds per Reel. Now the first error of any kind, other than a token, permission or rate-limit error, stops it for the rest of the run, `viewers` stays blank for Facebook and the `note` says "FB viewers unavailable: Meta returns an error for this metric on reels". Retries for every other request are unchanged.
+- Docs: Meta's deprecated-metrics table lists no replacement for Reels reach, so Facebook `viewers` is expected to stay blank. The 0.1.1 entry no longer gives a deprecation date that could not be confirmed.
+
 ## 0.1.1 - 2026-12-19
 
 ### Fixed
 
-- Facebook Reels: stop requesting `post_impressions_unique`. Meta deprecated it on 2025-06-15 ([deprecated Page Insights metrics](https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics)), and the API now rejects it with `(#100) The value must be a valid insights metric`, which made every batch insights request fail and fall back to one request per metric.
+- Facebook Reels: stop requesting `post_impressions_unique`. Meta deprecated it ([deprecated Page Insights metrics](https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics)), and the API now rejects it with `(#100) The value must be a valid insights metric`, which made every batch insights request fail and fall back to one request per metric.
 - The `viewers` column for Facebook now uses `post_total_media_view_unique`, the alternative Meta names on that page. Meta's [video_insights reference](https://developers.facebook.com/docs/graph-api/reference/video/video_insights/) does not list it for Reels yet, so it is requested separately: if Meta rejects it, `viewers` stays blank for Facebook with a note, and it is not requested again in that run. Older snapshots that stored `post_impressions_unique` still show their value.
 
 - Instagram Reels: `facebook_views` and `crossposted_views` are asked for in one request instead of two. Meta's [IG Media Insights reference](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights) says both throw when the media is not shared to Facebook (the API answers subcode 2207086); that case is now logged at DEBUG, the two columns stay blank and the `note` says "not shared to Facebook". It is checked per reel, so reels that are shared still get their numbers.
