@@ -52,7 +52,7 @@ def _pacific_today() -> str:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meta-stats",
-        description="Collect FB/IG Reels and Umami stats into SQLite and generate CSV reports.",
+        description="Collect daily stats for each of your Facebook Page and Instagram Reels into SQLite and write one CSV row per Reel. Website visits from Umami are an optional add-on.",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--once", action="store_true", help="Run full collection and generate report")

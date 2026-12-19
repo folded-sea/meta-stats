@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "meta-stats"
 version = "0.1.0"
-description = "Self-hosted daily stats for your Facebook Page and Instagram posts and Reels, from the Meta Graph API to SQLite and CSV."
+description = "Self-hosted daily stats for each of your Facebook Page and Instagram Reels, from the Meta Graph API to SQLite and CSV."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

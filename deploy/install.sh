@@ -80,7 +80,7 @@ step "Checking environment"
 [[ "${EUID}" -eq 0 ]] || die "Please run with sudo: sudo bash ${APP_DIR}/deploy/install.sh"
 [[ -f "${APP_DIR}/pyproject.toml" && -d "${APP_DIR}/meta_stats" && -f "${APP_DIR}/config.env.example" ]] \
   || die "${APP_DIR} does not look like a meta-stats checkout. Clone the repo first and run deploy/install.sh from it."
-command -v apt-get >/dev/null 2>&1 || die "Only Debian/Ubuntu (apt) is supported. Follow docs/install.md by hand."
+command -v apt-get >/dev/null 2>&1 || die "This script supports Debian/Ubuntu (apt) only. On other systems, follow the manual notes in docs/install.md."
 info "Install directory: ${APP_DIR}"
 case "${APP_DIR}/" in
   /home/*|/root/*)

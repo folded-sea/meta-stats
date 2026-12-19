@@ -21,8 +21,8 @@ from meta_stats.mcp.server import (
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m meta_stats.mcp",
-        description="Read-only MCP server for meta-stats with single-user OAuth.",
+        prog="meta-stats-mcp",
+        description="Read-only MCP server for your meta-stats data (per-Reel stats), with single-user OAuth.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
