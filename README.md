@@ -6,7 +6,7 @@ Self-hosted daily stats for each of your **Facebook Page Reels** and **Instagram
 
 ## What you get
 
-- **One row per Reel per day** in `reports/video_report_YYYY-MM-DD.csv` (plus `latest.csv`): plays, plays incl. replays, plays added since yesterday, viewers, average watch time, 3-second retention, biggest drop-off point, skip rate, reactions/likes, comments + shares, saves and follows.
+- **One row per Reel per day** in `reports/video_report_YYYY-MM-DD.csv` (plus `latest.csv`): plays (including replays, matching Meta's Views), first plays without replays (Facebook), plays added since yesterday, viewers and reach (Instagram), average and total watch time, 3-second retention, retention at the end and biggest drop-off point (Facebook), skip rate (Instagram), interactions, reactions/likes, comments, shares, saves and follows. Facebook offers no unique viewers, reach or impressions for Reels through the API, so those stay blank.
 - **Blank, never zero**, when a metric is not available; the `note` column says why. Column definitions are written to `reports/README.md` on every run.
 - **History in SQLite** (`meta_stats/schema.sql`), so you can query trends yourself. Re-running the same day updates rows instead of duplicating them.
 - **Token care**: alerts when the token is invalid or expires within 14 days, and automatic renewal of expiring tokens after 30 days.

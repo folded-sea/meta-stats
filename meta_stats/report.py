@@ -24,14 +24,21 @@ CSV_COLUMNS = [
     "days_live",
     "plays",
     "plays_incl_replays",
+    "initial_plays",
     "plays_delta_1d",
     "viewers",
+    "reach",
     "avg_watch_sec",
     "avg_watch_pct",
+    "total_watch_sec",
     "retention_3s",
+    "retention_end",
     "biggest_drop_sec",
     "skip_rate",
+    "interactions",
     "reactions_or_likes",
+    "comments",
+    "shares",
     "comments_shares",
     "saves",
     "follows",
@@ -54,16 +61,23 @@ Meta metrics are cumulative (lifetime since publish); Umami metrics are summed d
 | `permalink` | Public URL of the video. |
 | `utm_content` | Matched from `utm_map.csv` (`video_utm` table). |
 | `days_live` | Days elapsed between Pacific publish date and `snapshot_date`. |
-| `plays` | FB: `blue_reels_play_count` (excludes replays; verify vs Business Suite during acceptance); IG: `views`. |
-| `plays_incl_replays` | FB: `fb_reels_total_plays` (includes replays); IG: blank. |
+| `plays` | Total plays including replays, the figure Meta shows as Views. FB: `fb_reels_total_plays`; IG: `views`. |
+| `plays_incl_replays` | FB: `fb_reels_total_plays`, the same as `plays` (kept for existing readers); IG: blank. |
+| `initial_plays` | FB: `blue_reels_play_count` (plays that started after an impression, excluding replays); IG: blank. |
 | `plays_delta_1d` | `plays` today minus `plays` yesterday (blank if either day is missing). |
 | `viewers` | FB: `post_total_media_view_unique` (older snapshots: `post_impressions_unique`, since deprecated by Meta; blank when Meta returns neither); IG: `viewers` (falls back to `reach` when unavailable, noted in `note`). |
+| `reach` | IG: `reach` (unique accounts that saw the reel); FB: blank, Meta offers no reach metric for Reels. |
 | `avg_watch_sec` | Average watch time in seconds (FB: `post_video_avg_time_watched / 1000`; IG: `ig_reels_avg_watch_time / 1000`). |
 | `avg_watch_pct` | `avg_watch_sec / length_sec` (blank when video length is unavailable, e.g. IG). |
+| `total_watch_sec` | Total watch time in seconds, replays included (FB: `post_video_view_time / 1000`; IG: `ig_reels_video_view_total_time / 1000`). |
 | `retention_3s` | Approximate retention percentage around 3 seconds from FB `post_video_retention_graph`. |
+| `retention_end` | FB: last point of `post_video_retention_graph`, the share of plays still watching at the end; IG: blank. |
 | `biggest_drop_sec` | Approximate timestamp (seconds) of the steepest drop in FB `post_video_retention_graph`. |
 | `skip_rate` | IG `reels_skip_rate` (estimated 3-second skip rate). |
+| `interactions` | IG: `total_interactions`; FB: `reactions_or_likes + comments_shares`, which is how Business Suite counts interactions. |
 | `reactions_or_likes` | FB: sum of `post_video_likes_by_reaction_type`; IG: `likes`. |
+| `comments` | IG: `comments`; FB: the `COMMENT` part of `post_video_social_actions` when Meta breaks it down, else blank. |
+| `shares` | IG: `shares`; FB: the `SHARE` part of `post_video_social_actions` when Meta breaks it down, else blank. |
 | `comments_shares` | FB: `post_video_social_actions` (comments + shares combined); IG: `comments + shares`. |
 | `saves` | IG: `saved`; FB: blank. |
 | `follows` | FB: `post_video_followers`; IG: blank. |
@@ -145,6 +159,37 @@ def _sum_json_or_num(metrics: dict[str, Any], name: str) -> float | None:
                 found = True
         return total if found else None
     return None
+
+
+def _retention_end(graph: Any) -> float | None:
+    """Last point of Meta's retention curve: the share of plays still watching at the end."""
+    points: list[tuple[int, float]] = []
+    if isinstance(graph, dict):
+        for k, v in graph.items():
+            try:
+                points.append((int(k), float(v)))
+            except (ValueError, TypeError):
+                continue
+    elif isinstance(graph, list):
+        points = [(i, float(v)) for i, v in enumerate(graph) if isinstance(v, (int, float))]
+    if len(points) < 2:
+        return None
+    return max(points)[1]
+
+
+def _social_action(obj: Any, key: str) -> float | None:
+    """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
+    if not isinstance(obj, dict):
+        return None
+    for k, v in obj.items():
+        if str(k).upper() == key and isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def _sum_present(*values: float | None) -> float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) if present else None
 
 
 def _analyze_retention_graph(
@@ -246,10 +291,17 @@ def generate_report(
 
         plays: float | None = None
         plays_incl_replays: float | None = None
+        initial_plays: float | None = None
         prev_plays: float | None = None
         viewers: float | None = None
+        reach: float | None = None
         avg_watch_sec: float | None = None
+        total_watch_sec: float | None = None
         retention_3s: float | None = None
+        retention_end: float | None = None
+        interactions: float | None = None
+        comments: float | None = None
+        shares: float | None = None
         biggest_drop_sec: float | None = None
         skip_rate: float | None = None
         reactions_or_likes: float | None = None
@@ -258,9 +310,10 @@ def generate_report(
         follows: float | None = None
 
         if platform == "fb":
-            plays = _get_num(today_m, "blue_reels_play_count")
-            plays_incl_replays = _get_num(today_m, "fb_reels_total_plays")
-            prev_plays = _get_num(prev_m, "blue_reels_play_count")
+            plays = _get_num(today_m, "fb_reels_total_plays")
+            plays_incl_replays = plays
+            initial_plays = _get_num(today_m, "blue_reels_play_count")
+            prev_plays = _get_num(prev_m, "fb_reels_total_plays")
             viewers = _get_num(today_m, "post_total_media_view_unique")
             if viewers is None:
                 viewers = _get_num(today_m, "post_impressions_unique")
@@ -271,6 +324,11 @@ def generate_report(
 
             ret_graph = _get_json(today_m, "post_video_retention_graph")
             retention_3s, biggest_drop_sec = _analyze_retention_graph(ret_graph, length_sec)
+            retention_end = _retention_end(ret_graph)
+
+            view_ms = _get_num(today_m, "post_video_view_time")
+            if view_ms is not None:
+                total_watch_sec = view_ms / 1000.0
 
             reactions_or_likes = _sum_json_or_num(today_m, "post_video_likes_by_reaction_type")
             if reactions_or_likes is not None:
@@ -279,6 +337,10 @@ def generate_report(
             comments_shares = _sum_json_or_num(today_m, "post_video_social_actions")
             if comments_shares is not None:
                 notes.append("FB comments+shares combined")
+            social = _get_json(today_m, "post_video_social_actions")
+            comments = _social_action(social, "COMMENT")
+            shares = _social_action(social, "SHARE")
+            interactions = _sum_present(reactions_or_likes, comments_shares)
 
             follows = _get_num(today_m, "post_video_followers")
 
@@ -293,12 +355,18 @@ def generate_report(
                     viewers = reach
                     notes.append("viewers fallback to reach")
 
+            reach = _get_num(today_m, "reach")
+
             avg_ms = _get_num(today_m, "ig_reels_avg_watch_time")
             if avg_ms is not None:
                 avg_watch_sec = avg_ms / 1000.0
+            view_ms = _get_num(today_m, "ig_reels_video_view_total_time")
+            if view_ms is not None:
+                total_watch_sec = view_ms / 1000.0
 
             skip_rate = _get_num(today_m, "reels_skip_rate")
             reactions_or_likes = _get_num(today_m, "likes")
+            interactions = _get_num(today_m, "total_interactions")
 
             comments = _get_num(today_m, "comments")
             shares = _get_num(today_m, "shares")
@@ -357,14 +425,21 @@ def generate_report(
                 "days_live": str(days_live) if days_live is not None else "",
                 "plays": _fmt_int(plays),
                 "plays_incl_replays": _fmt_int(plays_incl_replays),
+                "initial_plays": _fmt_int(initial_plays),
                 "plays_delta_1d": _fmt_int(plays_delta_1d),
                 "viewers": _fmt_int(viewers),
+                "reach": _fmt_int(reach),
                 "avg_watch_sec": _fmt_float(avg_watch_sec, 2),
                 "avg_watch_pct": _fmt_float(avg_watch_pct, 4),
+                "total_watch_sec": _fmt_float(total_watch_sec, 1),
                 "retention_3s": _fmt_float(retention_3s, 4),
+                "retention_end": _fmt_float(retention_end, 4),
                 "biggest_drop_sec": _fmt_float(biggest_drop_sec, 1),
                 "skip_rate": _fmt_float(skip_rate, 4),
+                "interactions": _fmt_int(interactions),
                 "reactions_or_likes": _fmt_int(reactions_or_likes),
+                "comments": _fmt_int(comments),
+                "shares": _fmt_int(shares),
                 "comments_shares": _fmt_int(comments_shares),
                 "saves": _fmt_int(saves),
                 "follows": _fmt_int(follows),

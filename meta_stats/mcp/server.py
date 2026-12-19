@@ -225,7 +225,10 @@ def create_mcp_app(
         instructions=(
             "Read-only analytics for Facebook Page videos/Reels and Instagram Reels "
             "stored in local SQLite snapshots. Dates use US Pacific Time (YYYY-MM-DD). "
-            "Missing metrics are null, never 0."
+            "Missing metrics are null, never 0. "
+            "plays is total plays including replays (Meta's Views) on both platforms; "
+            "initial_plays (Facebook only) excludes replays; plays_delta_1d is the change in plays. "
+            "Facebook offers no unique viewers, reach or impressions for Reels, so those stay null."
         ),
         auth_server_provider=provider,
         auth=auth_settings,
@@ -334,14 +337,21 @@ def create_mcp_app(
         metric: Literal[
             "plays",
             "plays_incl_replays",
+            "initial_plays",
             "plays_delta_1d",
             "viewers",
+            "reach",
             "avg_watch_sec",
             "avg_watch_pct",
+            "total_watch_sec",
             "retention_3s",
+            "retention_end",
             "biggest_drop_sec",
             "skip_rate",
+            "interactions",
             "reactions_or_likes",
+            "comments",
+            "shares",
             "comments_shares",
             "saves",
             "follows",

@@ -6,7 +6,7 @@
 
 ## 能得到什么
 
-- **每条 Reel 每天一行**，写在 `reports/video_report_YYYY-MM-DD.csv`（另有 `latest.csv`）：播放数、含重播的播放数、较昨天新增播放、观看人数、平均观看时长、3 秒留存、流失最多的时间点、跳过率、点赞/心情、评论 + 分享、收藏、关注。
+- **每条 Reel 每天一行**，写在 `reports/video_report_YYYY-MM-DD.csv`（另有 `latest.csv`）：播放数（含重播，对应 Meta 后台的浏览量）、不含重播的首次播放（仅 Facebook）、较昨天新增播放、观看人数和覆盖人数（仅 Instagram）、平均和总观看时长、3 秒留存、看到结尾的比例和流失最多的时间点（仅 Facebook）、跳过率（仅 Instagram）、互动次数、点赞/心情、评论、分享、收藏、关注。Facebook 的 API 不提供 Reels 的观看人数、覆盖人数和展示次数，这几项留空。
 - 指标拿不到时**留空，不写 0**，`note` 列说明原因。每次运行都会把各列含义写进 `reports/README.md`。
 - **历史数据存在 SQLite**（见 `meta_stats/schema.sql`），可以自己查趋势。同一天重跑只更新，不产生重复行。
 - **令牌维护**：令牌无效或 14 天内到期时告警，会过期的令牌满 30 天自动续期。

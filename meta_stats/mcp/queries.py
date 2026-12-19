@@ -30,13 +30,20 @@ VALID_PLATFORM_FILTERS = frozenset({"fb", "ig", "all"})
 METRIC_WHITELIST = (
     "plays",
     "plays_incl_replays",
+    "initial_plays",
     "viewers",
+    "reach",
     "avg_watch_sec",
     "avg_watch_pct",
+    "total_watch_sec",
     "retention_3s",
+    "retention_end",
     "biggest_drop_sec",
     "skip_rate",
+    "interactions",
     "reactions_or_likes",
+    "comments",
+    "shares",
     "comments_shares",
     "saves",
     "follows",
@@ -159,6 +166,37 @@ def _sum_json_or_num(metrics: dict[str, sqlite3.Row], name: str) -> float | None
     return None
 
 
+def _retention_end(graph: Any) -> float | None:
+    """Last point of Meta's retention curve: the share of plays still watching at the end."""
+    points: list[tuple[int, float]] = []
+    if isinstance(graph, dict):
+        for k, v in graph.items():
+            try:
+                points.append((int(k), float(v)))
+            except (ValueError, TypeError):
+                continue
+    elif isinstance(graph, list):
+        points = [(i, float(v)) for i, v in enumerate(graph) if isinstance(v, (int, float))]
+    if len(points) < 2:
+        return None
+    return max(points)[1]
+
+
+def _social_action(obj: Any, key: str) -> float | None:
+    """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
+    if not isinstance(obj, dict):
+        return None
+    for k, v in obj.items():
+        if str(k).upper() == key and isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def _sum_present(*values: float | None) -> float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) if present else None
+
+
 def _analyze_retention(graph: Any, length_sec: float | None) -> tuple[float | None, float | None]:
     if not graph:
         return None, None
@@ -208,10 +246,17 @@ def _compute_metrics_dict(
     notes: list[str] = []
     plays: float | None = None
     plays_incl_replays: float | None = None
+    initial_plays: float | None = None
     prev_plays: float | None = None
     viewers: float | None = None
+    reach: float | None = None
     avg_watch_sec: float | None = None
+    total_watch_sec: float | None = None
     retention_3s: float | None = None
+    retention_end: float | None = None
+    interactions: float | None = None
+    comments: float | None = None
+    shares: float | None = None
     biggest_drop_sec: float | None = None
     skip_rate: float | None = None
     reactions_or_likes: float | None = None
@@ -220,10 +265,11 @@ def _compute_metrics_dict(
     follows: float | None = None
 
     if platform == "fb":
-        plays = _get_num(snap, "blue_reels_play_count")
-        plays_incl_replays = _get_num(snap, "fb_reels_total_plays")
+        plays = _get_num(snap, "fb_reels_total_plays")
+        plays_incl_replays = plays
+        initial_plays = _get_num(snap, "blue_reels_play_count")
         if prev_snap:
-            prev_plays = _get_num(prev_snap, "blue_reels_play_count")
+            prev_plays = _get_num(prev_snap, "fb_reels_total_plays")
         viewers = _get_num(snap, "post_total_media_view_unique")
         if viewers is None:
             viewers = _get_num(snap, "post_impressions_unique")
@@ -234,6 +280,11 @@ def _compute_metrics_dict(
 
         ret_graph = _get_json(snap, "post_video_retention_graph")
         retention_3s, biggest_drop_sec = _analyze_retention(ret_graph, length_sec)
+        end = _retention_end(ret_graph)
+        retention_end = round(end, 4) if end is not None else None
+        view_ms = _get_num(snap, "post_video_view_time")
+        if view_ms is not None:
+            total_watch_sec = round(view_ms / 1000.0, 1)
 
         reactions_or_likes = _sum_json_or_num(snap, "post_video_likes_by_reaction_type")
         if reactions_or_likes is not None:
@@ -241,6 +292,10 @@ def _compute_metrics_dict(
         comments_shares = _sum_json_or_num(snap, "post_video_social_actions")
         if comments_shares is not None:
             notes.append("FB comments+shares combined")
+        social = _get_json(snap, "post_video_social_actions")
+        comments = _social_action(social, "COMMENT")
+        shares = _social_action(social, "SHARE")
+        interactions = _sum_present(reactions_or_likes, comments_shares)
         follows = _get_num(snap, "post_video_followers")
 
     elif platform == "ig":
@@ -255,9 +310,14 @@ def _compute_metrics_dict(
                 viewers = reach
                 notes.append("viewers fallback to reach")
 
+        reach = _get_num(snap, "reach")
         avg_ms = _get_num(snap, "ig_reels_avg_watch_time")
         if avg_ms is not None:
             avg_watch_sec = round(avg_ms / 1000.0, 2)
+        view_ms = _get_num(snap, "ig_reels_video_view_total_time")
+        if view_ms is not None:
+            total_watch_sec = round(view_ms / 1000.0, 1)
+        interactions = _get_num(snap, "total_interactions")
 
         raw_skip = _get_num(snap, "reels_skip_rate")
         if raw_skip is not None:
@@ -281,14 +341,21 @@ def _compute_metrics_dict(
     metrics = {
         "plays": _to_int(plays),
         "plays_incl_replays": _to_int(plays_incl_replays),
+        "initial_plays": _to_int(initial_plays),
         "plays_delta_1d": plays_delta_1d,
         "viewers": _to_int(viewers),
+        "reach": _to_int(reach),
         "avg_watch_sec": avg_watch_sec,
         "avg_watch_pct": avg_watch_pct,
+        "total_watch_sec": total_watch_sec,
         "retention_3s": retention_3s,
+        "retention_end": retention_end,
         "biggest_drop_sec": biggest_drop_sec,
         "skip_rate": skip_rate,
+        "interactions": _to_int(interactions),
         "reactions_or_likes": _to_int(reactions_or_likes),
+        "comments": _to_int(comments),
+        "shares": _to_int(shares),
         "comments_shares": _to_int(comments_shares),
         "saves": _to_int(saves),
         "follows": _to_int(follows),
