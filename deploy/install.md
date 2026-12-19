@@ -58,20 +58,23 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
 
 ### 一键安装（Debian / Ubuntu，推荐）
 
-用服务器上平时登录的普通用户执行（不要先切到 root）。先把仓库克隆到**任意目录**（任意仓库地址），再在这个目录里运行安装脚本：
-
 ```bash
-git clone <你的仓库地址> ~/meta-stats     # 目录随意，比如 /srv/meta-stats 也可以
-cd ~/meta-stats
-sudo bash deploy/install.sh
+sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+sudo bash /opt/meta-stats/deploy/install.sh              # 只装采集脚本
+sudo bash /opt/meta-stats/deploy/install.sh --with-mcp   # 同时装只读 MCP 服务
 ```
 
-脚本不克隆、不拉取代码，**以它所在的仓库目录作为安装目录**，不依赖固定路径。它会：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`cron`，创建数据、日志和配置目录，在仓库目录里建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务（装好即生效）。最后如果配置里已填好 Meta 应用和令牌，会自动运行一次 `--check-token` 并打印结果；没填就提示先填。
+脚本以它所在的仓库目录为安装目录（推荐 `/opt/meta-stats`），不克隆、不拉取代码，不询问也不写入任何令牌或密钥，可重复运行。它会：
 
-- **不创建 `metastats` 用户**：目录、venv、配置和定时任务都归运行 `sudo` 的那个登录用户。用 root 直接运行会打印提醒，但不阻止。
-- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）可以直接再跑一次，脚本会补齐缺的部分。填好配置后再跑一次，就会自动验证令牌。以后更新代码自己 `git pull`，再跑一次脚本即可。
-- **不碰任何密钥**：脚本不会询问或写入任何令牌、密钥或密码。
-- 第六节（MCP 服务）还没有自动化，仍按手动步骤做。
+- 创建系统用户 `metastats`（`nologin`、无家目录），采集脚本和定时任务都以它运行；高级选项 `META_STATS_USER=<已有用户>` 可改用别的用户，`root` 会被拒绝；
+- 按标准布局建目录：代码 `/opt/meta-stats`（755）、配置 `/etc/meta-stats`（750，`config.env` 600）、数据 `/var/lib/meta-stats`（750）、日志 `/var/log/meta-stats`（750），属主都是 `metastats`；
+- 按需安装 `python3.X-venv`、`cron`，建 `.venv` 并安装依赖，配置不存在时从模板复制；
+- 装好每日定时任务（按服务器时区换算到 UTC 15:00）；配置里 Meta 应用和令牌已填好时自动运行一次 `--check-token`；
+- `--with-mcp` 时另建 `mcpstats` 用户（只加入 `metastats` 组）、root 所有的 `.venv-mcp`、`/etc/meta-stats-mcp` 等目录，生成并启用 systemd 服务；配置没填好时不启动，只提示下一步。密码哈希和 TOTP 仍由你手动生成。
+
+安装目录在 `/home` 或 `/root` 下时脚本会警告：MCP 服务设置了 `ProtectHome=yes`，看不到这个目录。
+
+装完按提示编辑配置：`sudoedit /etc/meta-stats/config.env`，然后再跑一次脚本或 `sudo -u metastats ... --check-token` 验证令牌。
 
 以下第 1–4 步是手动安装方式（建专用 `metastats` 用户）。下文命令里的 `$REPO_DIR` 是你的仓库目录，先在当前终端设置好，例如：
 
@@ -311,3 +314,39 @@ curl -s https://<YOUR_MCP_SUBDOMAIN>/.well-known/oauth-authorization-server
 cd "$REPO_DIR" && sudo -u mcpstats "$REPO_DIR"/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
 ```
 
+---
+
+## 七、升级、卸载与备份
+
+### 升级
+
+```bash
+sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/install.sh
+```
+
+装了 MCP 的话，第二条命令加上 `--with-mcp`。
+
+### 卸载
+
+```bash
+sudo systemctl disable --now meta-stats-mcp 2>/dev/null; sudo rm -f /etc/systemd/system/meta-stats-mcp.service; sudo systemctl daemon-reload
+sudo crontab -r -u metastats
+sudo userdel mcpstats 2>/dev/null; sudo userdel metastats
+sudo rm -rf /opt/meta-stats
+```
+
+数据和配置目录默认保留。确定不要了再手动删除：
+
+```bash
+sudo rm -rf /etc/meta-stats /var/lib/meta-stats /var/log/meta-stats
+sudo rm -rf /etc/meta-stats-mcp /var/lib/meta-stats-mcp /var/log/meta-stats-mcp
+```
+
+### 备份
+
+`stats.db` 用 sqlite3 的 `.backup` 命令备份（采集运行中也能得到一致的副本）：
+
+```bash
+sudo apt-get install -y sqlite3
+sudo -u metastats sqlite3 /var/lib/meta-stats/stats.db ".backup '/var/lib/meta-stats/stats-$(date +%F).db'"
+```
