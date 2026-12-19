@@ -185,6 +185,21 @@ def test_http_5xx_retries_twice_then_succeeds() -> None:
     assert len(session.calls) == 3
 
 
+def test_http_5xx_without_retry_fails_at_once() -> None:
+    session = FakeSession([FakeResponse({"error": "upstream"}, status_code=500)])
+    client = MetaClient(
+        app_secret="sec",
+        default_token="tok",
+        session=session,  # type: ignore[arg-type]
+        request_interval=0.0,
+        retry_delays=(30.0, 30.0),
+    )
+    with pytest.raises(MetaAPIError) as exc_info:
+        client.get("vid_1/video_insights", retry=False)
+    assert exc_info.value.http_status == 500
+    assert len(session.calls) == 1
+
+
 def test_log_redacts_tokens_and_secrets(caplog: pytest.LogCaptureFixture) -> None:
     fake_tok = "FAKE_TOK_9876543210"
     fake_secret = "FAKE_SECRET_ABCDEF"

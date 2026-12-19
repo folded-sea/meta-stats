@@ -169,8 +169,13 @@ class MetaClient:
         params: dict[str, Any] | None = None,
         access_token: str | None = None,
         include_proof: bool = True,
+        retry: bool = True,
     ) -> dict[str, Any]:
-        """Perform a GET request against Graph API v27.0."""
+        """Perform a GET request against Graph API v27.0.
+
+        With retry=False, a network error or an HTTP 5xx fails at once instead of
+        waiting through retry_delays: for optional metrics that are not worth the wait.
+        """
         if self.rate_limit_stopped:
             raise MetaRateLimitError("Rate limit threshold already exceeded for this run")
 
@@ -188,7 +193,8 @@ class MetaClient:
                 str(req_params["access_token"]), self.app_secret
             )
 
-        max_attempts = 1 + len(self.retry_delays)
+        retry_delays = self.retry_delays if retry else ()
+        max_attempts = 1 + len(retry_delays)
         for attempt in range(max_attempts):
             self._throttle()
             self._last_request_ts = time.monotonic()
@@ -203,8 +209,8 @@ class MetaClient:
             try:
                 response = self.session.get(url, params=req_params, timeout=self.timeout)
             except (requests.Timeout, requests.ConnectionError) as exc:
-                if attempt < len(self.retry_delays):
-                    delay = self.retry_delays[attempt]
+                if attempt < len(retry_delays):
+                    delay = retry_delays[attempt]
                     logger.warning(
                         "Meta network error (%s) on %s; retrying in %.0fs",
                         exc.__class__.__name__,
@@ -220,8 +226,8 @@ class MetaClient:
                 raise MetaAPIError(f"Network error after retries: {safe_exc}") from None
 
             if response.status_code >= 500:
-                if attempt < len(self.retry_delays):
-                    delay = self.retry_delays[attempt]
+                if attempt < len(retry_delays):
+                    delay = retry_delays[attempt]
                     logger.warning(
                         "Meta HTTP %d on %s; retrying in %.0fs",
                         response.status_code,
