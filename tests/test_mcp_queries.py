@@ -175,7 +175,7 @@ def test_six_query_tools_normal_empty_and_bounds(tmp_path: Path) -> None:
     assert gp["post"]["interactions"] == 29 + 5 + 3 + 4  # reactions + comments + shares
     assert gp["post"]["comments"] == 3
     assert gp["post"]["shares"] == 4
-    assert gp["post"]["retention_end"] == 0.4
+    assert gp["post"]["retention_end"] is None  # curve stops before key 40 (the end)
     assert gp["post"]["reach"] is None  # FB offers no reach for Reels
     assert gp["post"]["snapshot_date"] == "2026-12-18"
 

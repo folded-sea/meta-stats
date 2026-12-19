@@ -65,7 +65,7 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
             "post_impressions_unique": 1000,
             "post_video_avg_time_watched": 15000,
             "post_video_view_time": 18750000,
-            "post_video_retention_graph": {"0": 1.0, "1": 0.9, "2": 0.5, "3": 0.45},
+            "post_video_retention_graph": {"0": 1.0, "2": 0.9, "4": 0.5, "40": 0.45},
             "post_video_likes_by_reaction_type": {"LIKE": 30, "LOVE": 5},
             "post_video_social_actions": {"COMMENT": 4, "SHARE": 6},
             "post_video_followers": 3,
@@ -162,8 +162,9 @@ def test_generate_report_deltas_fallback_retention_and_blanks(tmp_path: Path) ->
     assert fb_row["shares"] == "6"
     assert fb_row["avg_watch_sec"] == "15.00"
     assert fb_row["avg_watch_pct"] == "0.5000"
-    assert fb_row["retention_3s"] != ""
-    assert fb_row["biggest_drop_sec"] == "20.0"
+    # 30 s reel, 40 intervals of 0.75 s: 3 s is key 4, the end is key 40
+    assert fb_row["retention_3s"] == "0.5000"
+    assert fb_row["biggest_drop_sec"] == "3.0"  # drop 0.9 -> 0.5 ends at key 4
     assert fb_row["reactions_or_likes"] == "35"
     assert fb_row["comments_shares"] == "10"
     assert fb_row["follows"] == "3"

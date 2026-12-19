@@ -72,9 +72,9 @@ Meta metrics are cumulative (lifetime since publish); Umami metrics are summed d
 | `avg_watch_sec` | Average watch time in seconds (FB: `post_video_avg_time_watched / 1000`; IG: `ig_reels_avg_watch_time / 1000`). |
 | `avg_watch_pct` | `avg_watch_sec / length_sec` (blank when video length is unavailable, e.g. IG). |
 | `total_watch_sec` | Total watch time in seconds, replays included (FB: `post_video_view_time / 1000`; IG: `ig_reels_video_view_total_time / 1000`). |
-| `retention_3s` | Approximate retention percentage around 3 seconds from FB `post_video_retention_graph`. |
-| `retention_end` | FB: last point of `post_video_retention_graph`, the share of plays still watching at the end; IG: blank. |
-| `biggest_drop_sec` | Approximate timestamp (seconds) of the steepest drop in FB `post_video_retention_graph`. |
+| `retention_3s` | FB: share of plays still watching at 3 seconds, read off `post_video_retention_graph` (40 equal intervals over the Reel's length; matches Business Suite's retention chart at 0:03). Blank when the curve Meta returns stops before 3 s or the length is unknown. |
+| `retention_end` | FB: share of plays still watching at the end (point 40 of `post_video_retention_graph`). Blank when Meta's curve stops before the end, which it does when nobody watched that far; no estimate is filled in. IG: blank. |
+| `biggest_drop_sec` | FB: time (seconds) at the end of the steepest fall in `post_video_retention_graph`, each point being 1/40 of the Reel's length. |
 | `skip_rate` | IG `reels_skip_rate` (estimated 3-second skip rate). |
 | `interactions` | IG: `total_interactions`; FB: `reactions_or_likes + comments_shares`, which is how Business Suite counts interactions. |
 | `reactions_or_likes` | FB: sum of `post_video_likes_by_reaction_type`; IG: `likes`. |

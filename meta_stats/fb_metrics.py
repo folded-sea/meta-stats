@@ -2,58 +2,19 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any
 
-
-def analyze_retention_graph(
-    graph: Any, length_sec: float | None
-) -> tuple[float | None, float | None]:
-    """Compute approximate retention at 3s and timestamp (sec) of largest drop."""
-    if not graph:
-        return None, None
-
-    points: list[tuple[int, float]] = []
-    if isinstance(graph, dict):
-        for k, v in graph.items():
-            try:
-                idx = int(k)
-                val = float(v)
-                points.append((idx, val))
-            except (ValueError, TypeError):
-                continue
-        points.sort(key=lambda item: item[0])
-    elif isinstance(graph, list):
-        for idx, v in enumerate(graph):
-            if isinstance(v, (int, float)):
-                points.append((idx, float(v)))
-
-    if len(points) < 2:
-        return None, None
-
-    values = [p[1] for p in points]
-    num_intervals = max(1, len(values) - 1)
-    step_sec = (length_sec / num_intervals) if (length_sec and length_sec > 0) else 1.0
-
-    # Retention around 3 seconds
-    idx_3s = min(len(values) - 1, max(0, round(3.0 / step_sec)))
-    retention_3s = values[idx_3s]
-
-    # Steepest drop between consecutive buckets
-    max_drop = -1.0
-    drop_idx = 1
-    for i in range(1, len(values)):
-        drop = values[i - 1] - values[i]
-        if drop > max_drop:
-            max_drop = drop
-            drop_idx = i
-
-    biggest_drop_sec = round(drop_idx * step_sec, 1) if max_drop > 0 else None
-    return retention_3s, biggest_drop_sec
+# Meta's post_video_retention_graph splits a Reel into 40 equal intervals: key k is the
+# share of plays still watching at k/40 of the Reel's length (key 0 = start, key 40 =
+# end). Meta returns only the keys up to where viewers dropped off, so a short-watched
+# Reel has far fewer than 41 points. Checked against Business Suite's retention chart:
+# its time labels match k * length / 40 (v11b, 10.2 s: point 10 at 0:03 reads 20%;
+# Pinload, 12 s: point 10 at 0:03 reads 50.8%).
+RETENTION_INTERVALS = 40
 
 
-
-def retention_end(graph: Any) -> float | None:
-    """Last point of Meta's retention curve: the share of plays still watching at the end."""
+def _retention_points(graph: Any) -> list[tuple[int, float]]:
     points: list[tuple[int, float]] = []
     if isinstance(graph, dict):
         for k, v in graph.items():
@@ -63,10 +24,47 @@ def retention_end(graph: Any) -> float | None:
                 continue
     elif isinstance(graph, list):
         points = [(i, float(v)) for i, v in enumerate(graph) if isinstance(v, (int, float))]
-    if len(points) < 2:
-        return None
-    return max(points)[1]
+    points.sort()
+    return points
 
+
+def analyze_retention_graph(
+    graph: Any, length_sec: float | None
+) -> tuple[float | None, float | None]:
+    """Retention at 3 seconds and the time (sec) of the steepest drop.
+
+    Both need the Reel's length to place the curve's points in time. Retention at 3 s
+    is read off the curve, interpolating between the two points around 3 s; it is blank
+    when the curve Meta returned stops before 3 s.
+    """
+    points = _retention_points(graph)
+    if len(points) < 2 or not length_sec or length_sec <= 0:
+        return None, None
+    step_sec = length_sec / RETENTION_INTERVALS
+
+    retention_3s: float | None = None
+    target = 3.0 / step_sec
+    for (k0, v0), (k1, v1) in pairwise(points):
+        if k0 <= target <= k1:
+            retention_3s = v0 if k1 == k0 else v0 + (v1 - v0) * (target - k0) / (k1 - k0)
+            break
+
+    max_drop = 0.0
+    drop_key: int | None = None
+    for (_, v0), (k1, v1) in pairwise(points):
+        if v0 - v1 > max_drop:
+            max_drop = v0 - v1
+            drop_key = k1
+    biggest_drop_sec = round(drop_key * step_sec, 1) if drop_key is not None else None
+    return retention_3s, biggest_drop_sec
+
+
+def retention_end(graph: Any) -> float | None:
+    """Share of plays still watching at the end of the Reel (key 40), if Meta returned it."""
+    for key, value in _retention_points(graph):
+        if key == RETENTION_INTERVALS:
+            return value
+    return None
 
 
 SOCIAL_ACTION_TYPES = ("COMMENT", "SHARE")
