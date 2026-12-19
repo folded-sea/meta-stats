@@ -16,3 +16,7 @@ __pycache__/
 *.sqlite3
 *.log
 .DS_Store
+utm_map.csv
+.check/
+*.egg-info/
+build/

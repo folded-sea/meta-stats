@@ -52,7 +52,7 @@ def _pacific_today() -> str:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meta-stats",
-        description="Collect FB/IG Reels and Umami stats into SQLite and generate CSV reports.",
+        description="Collect daily stats for each of your Facebook Page and Instagram Reels into SQLite and write one CSV row per Reel. Website visits from Umami are an optional add-on.",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--once", action="store_true", help="Run full collection and generate report")
@@ -62,7 +62,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", type=Path, default=None, help=f"Path to config.env (default: {DEFAULT_CONFIG_PATH})")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH, help=f"Path to SQLite DB (default: {DEFAULT_DB_PATH})")
     parser.add_argument("--reports-dir", type=Path, default=DEFAULT_REPORTS_DIR, help=f"Reports output dir (default: {DEFAULT_REPORTS_DIR})")
-    parser.add_argument("--utm-map", type=Path, default=DEFAULT_UTM_MAP_PATH, help=f"Path to utm_map.csv (default: {DEFAULT_UTM_MAP_PATH})")
+    parser.add_argument(
+        "--utm-map",
+        type=Path,
+        default=None,
+        help=f"Path to utm_map.csv (default: UTM_MAP_PATH from config, else {DEFAULT_UTM_MAP_PATH})",
+    )
     parser.add_argument("--log-file", type=Path, default=DEFAULT_LOG_FILE, help=f"Path to rotating log file (default: {DEFAULT_LOG_FILE})")
     parser.add_argument("--date", type=str, default=None, help="Override snapshot date (YYYY-MM-DD in Pacific time)")
     return parser
@@ -109,12 +114,14 @@ def cmd_report(args: argparse.Namespace) -> int:
     setup_logging(log_file=None)
     snapshot_date = args.date or _pacific_today()
     website_ids: list[str] | None = None
+    utm_map = args.utm_map or DEFAULT_UTM_MAP_PATH
     if args.config and args.config.exists():
         cfg = load_config(args.config, required_keys=())
         website_ids = cfg.umami_website_ids or None
+        utm_map = args.utm_map or cfg.utm_map_path
     with Store(args.db) as store:
-        if args.utm_map and args.utm_map.exists():
-            store.import_utm_map(args.utm_map)
+        if utm_map.exists():
+            store.import_utm_map(utm_map)
         summary = generate_report(
             store,
             snapshot_date=snapshot_date,
@@ -251,8 +258,9 @@ def cmd_once(args: argparse.Namespace) -> int:
             errors.append(msg)
 
         # Import UTM mapping (best-effort)
-        if args.utm_map and args.utm_map.exists():
-            store.import_utm_map(args.utm_map)
+        utm_map = args.utm_map or config.utm_map_path
+        if utm_map.exists():
+            store.import_utm_map(utm_map)
 
         # Collect Umami daily snapshots + cumulative publish->report ranges (optional; never blocks Meta data)
         if not fatal_error and config.umami_enabled:

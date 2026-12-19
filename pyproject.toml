@@ -1,3 +1,49 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meta-stats"
+version = "0.1.0"
+description = "Self-hosted daily stats for each of your Facebook Page and Instagram Reels, from the Meta Graph API to SQLite and CSV."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Miles Li" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+]
+# Keep in step with requirements*.txt (tests/test_packaging.py checks this).
+dependencies = [
+    "requests>=2.31.0,<3.0.0",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "mcp==2.3.0",
+    "pyotp==2.12.5",
+]
+dev = [
+    "meta-stats[mcp]",
+    "pytest>=8.0.0,<9.0.0",
+    "ruff>=0.17.0,<1.0.0",
+]
+
+[project.scripts]
+meta-stats = "meta_stats.__main__:main"
+meta-stats-mcp = "meta_stats.mcp.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/lishuai9584/meta-stats"
+
+[tool.setuptools.packages.find]
+include = ["meta_stats*"]
+
+[tool.setuptools.package-data]
+meta_stats = ["schema.sql"]
+
 [tool.ruff]
 target-version = "py310"
 line-length = 120

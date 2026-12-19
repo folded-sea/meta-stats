@@ -1,12 +1,17 @@
-# Install for the non-root `metastats` user:
-#   sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
+# Prefer deploy/install.sh, which writes this line for your checkout automatically.
+# By hand: replace /path/to/meta-stats with your repo checkout, then
+#   crontab deploy/crontab.example     (as the user that runs the collector)
 #
 # Runs daily at 07:00 Pacific Time (America/Los_Angeles).
-# If your cron daemon does not support CRON_TZ, remove CRON_TZ and use:
-#   0 15 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once
+# Debian/Ubuntu cron ignores CRON_TZ and uses the server time zone. On those systems
+# remove CRON_TZ and use 15:00 UTC instead (07:00 PST / 08:00 PDT):
+#   0 15 * * * cd /path/to/meta-stats && /path/to/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
+#
+# The "cd" into the checkout is required: cron starts in the home directory, where
+# "python -m meta_stats" cannot find the package.
 
 CRON_TZ=America/Los_Angeles
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-0 7 * * * /opt/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
+0 7 * * * cd /path/to/meta-stats && /path/to/meta-stats/.venv/bin/python -m meta_stats --once >> /var/log/meta-stats/cron.log 2>&1
