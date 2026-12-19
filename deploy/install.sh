@@ -159,21 +159,47 @@ if [[ "${RUN_USER}" != "metastats" ]] && id metastats >/dev/null 2>&1 \
 fi
 
 # TODO: read-only MCP server (install.md section 6) is not automated yet.
-# Note: deploy/meta-stats-mcp.service assumes the checkout is at /opt/meta-stats.
+
+# ---------------------------------------------------------------- 6. check token
+step "Checking the Meta token"
+cfg_filled() { grep -Eq "^${1}=[\"']?[^[:space:]\"']" "${CONF_FILE}"; }
+MISSING=()
+for key in META_APP_ID META_APP_SECRET META_TOKEN FB_PAGE_ID; do
+  cfg_filled "${key}" || MISSING+=("${key}")
+done
+TOKEN_OK=0
+if [[ ${#MISSING[@]} -gt 0 ]]; then
+  info "Not filled in yet: ${MISSING[*]}"
+  info "Skipping --check-token until the config is filled in."
+else
+  info "Running: python -m meta_stats --check-token (as ${RUN_USER})"
+  set +e
+  (cd "${APP_DIR}" && as_user "${VENV}/bin/python" -m meta_stats --check-token) 2>&1 | sed 's/^/    | /'
+  CHECK_RC=${PIPESTATUS[0]}
+  set -e
+  if [[ ${CHECK_RC} -eq 0 ]]; then
+    TOKEN_OK=1
+    info "Token check passed."
+  else
+    warn "Token check failed (exit ${CHECK_RC}); see the output above and fix ${CONF_FILE}."
+  fi
+fi
 
 # ---------------------------------------------------------------- done
-cat <<MSG
-
-==> Done.
-
-Next steps:
-  1. Edit the config and fill in your Meta app and token (Umami and SMTP are optional):
-       nano ${CONF_FILE}
-  2. Check the token, then run one full collection:
-       cd ${Q_APP} && ${Q_PY} -m meta_stats --check-token
-       cd ${Q_APP} && ${Q_PY} -m meta_stats --once
-     Reports go to ${DATA_DIR}/reports/, logs to ${LOG_DIR}/.
-MSG
+printf '\n==> Done. Installed in %s\n' "${APP_DIR}"
+info "Daily collection is scheduled for ${CRON_HOUR}:00 server time (crontab -l as ${RUN_USER})."
+info "Reports go to ${DATA_DIR}/reports/, logs to ${LOG_DIR}/."
+echo
+if [[ ${TOKEN_OK} -eq 1 ]]; then
+  echo "Optional: run one full collection now instead of waiting for the schedule:"
+  echo "  cd ${Q_APP} && ${Q_PY} -m meta_stats --once"
+else
+  echo "Next steps:"
+  echo "  1. Fill in your Meta app and token (Umami and SMTP are optional):"
+  echo "       sudo -u ${RUN_USER} nano ${CONF_FILE}"
+  echo "  2. Run this script again to check the token:  sudo bash ${Q_APP}/deploy/install.sh"
+  echo "     or check it directly:  cd ${Q_APP} && ${Q_PY} -m meta_stats --check-token"
+fi
 if [[ "${RUN_USER}" != "$(id -un)" ]]; then
-  echo "  Run these as ${RUN_USER} (not with sudo)."
+  echo "Run the python commands as ${RUN_USER} (not with sudo)."
 fi

@@ -58,38 +58,39 @@ curl -sS -X POST "https://<YOUR_UMAMI_HOST>/api/reports/breakdown" \
 
 ### 一键安装（Debian / Ubuntu，推荐）
 
-用服务器上平时登录的普通用户执行（不要先切到 root）。先自己拉取代码（任意仓库地址、任意目录，下面以 `/opt/meta-stats` 为例），再在仓库目录里运行安装脚本：
+用服务器上平时登录的普通用户执行（不要先切到 root）。先把仓库克隆到**任意目录**（任意仓库地址），再在这个目录里运行安装脚本：
 
 ```bash
-# 1. 拉取代码（换成你自己的仓库地址）
-sudo mkdir -p /opt/meta-stats && sudo chown "$USER" /opt/meta-stats
-git clone https://github.com/<你的账号>/meta-stats.git /opt/meta-stats
-
-# 2. 在仓库目录里一键安装
-cd /opt/meta-stats
+git clone <你的仓库地址> ~/meta-stats     # 目录随意，比如 /srv/meta-stats 也可以
+cd ~/meta-stats
 sudo bash deploy/install.sh
 ```
 
-脚本不克隆、不拉取代码，以它所在的仓库目录作为安装目录，完成本节第 2（建 venv 和装依赖）–3 步和第四节：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`cron`，创建数据、日志和配置目录，建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务。
+脚本不克隆、不拉取代码，**以它所在的仓库目录作为安装目录**，不依赖固定路径。它会：检查 Python ≥ 3.10，按需安装 `python3.X-venv`、`cron`，创建数据、日志和配置目录，在仓库目录里建 `.venv` 并安装依赖，配置文件不存在时从 `config.env.example` 复制并设为 600（已存在不覆盖），安装每日定时任务（装好即生效）。最后如果配置里已填好 Meta 应用和令牌，会自动运行一次 `--check-token` 并打印结果；没填就提示先填。
 
-- **不创建 `metastats` 用户**：目录、venv、配置和定时任务都归运行 `sudo` 的那个登录用户（下文命令里的 `sudo -u metastats` 换成直接用这个用户运行即可）。用 root 直接运行会打印提醒，但不阻止。
-- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）可以直接再跑一次，脚本会补齐缺的部分。之后更新代码自己 `git pull`，再跑一次脚本即可。
-- **不碰任何密钥**：跑完后编辑 `/etc/meta-stats/config.env`，再按脚本最后打印的命令运行 `--check-token` 和 `--once`。
-- 第六节（MCP 服务）还没有自动化，仍按手动步骤做；其中 systemd 服务文件默认代码在 `/opt/meta-stats`。
+- **不创建 `metastats` 用户**：目录、venv、配置和定时任务都归运行 `sudo` 的那个登录用户。用 root 直接运行会打印提醒，但不阻止。
+- **可重复运行**：半装状态（比如 venv 建了一半没有 pip）可以直接再跑一次，脚本会补齐缺的部分。填好配置后再跑一次，就会自动验证令牌。以后更新代码自己 `git pull`，再跑一次脚本即可。
+- **不碰任何密钥**：脚本不会询问或写入任何令牌、密钥或密码。
+- 第六节（MCP 服务）还没有自动化，仍按手动步骤做。
 
-以下第 1–4 步是手动安装方式。
+以下第 1–4 步是手动安装方式（建专用 `metastats` 用户）。下文命令里的 `$REPO_DIR` 是你的仓库目录，先在当前终端设置好，例如：
+
+```bash
+REPO_DIR=/opt/meta-stats   # 换成你想放代码的目录
+```
+
 
 ### 1. 创建非 root 用户与目录
 
 ```bash
 sudo useradd --system --create-home --shell /bin/bash metastats
 
-sudo mkdir -p /opt/meta-stats \
+sudo mkdir -p "$REPO_DIR" \
               /var/lib/meta-stats/reports \
               /var/log/meta-stats \
               /etc/meta-stats
 
-sudo chown -R metastats:metastats /opt/meta-stats /var/lib/meta-stats /var/log/meta-stats /etc/meta-stats
+sudo chown -R metastats:metastats "$REPO_DIR" /var/lib/meta-stats /var/log/meta-stats /etc/meta-stats
 sudo chmod 750 /etc/meta-stats
 ```
 
@@ -117,17 +118,17 @@ Host github.com
 EOF'
 sudo chmod 600 /home/metastats/.ssh/config
 
-sudo -u metastats git clone git@github.com:lishuai9584/meta-stats.git /opt/meta-stats
-cd /opt/meta-stats
-sudo -u metastats python3 -m venv /opt/meta-stats/.venv
-sudo -u metastats /opt/meta-stats/.venv/bin/pip install --upgrade pip
-sudo -u metastats /opt/meta-stats/.venv/bin/pip install -r /opt/meta-stats/requirements.txt
+sudo -u metastats git clone git@github.com:lishuai9584/meta-stats.git "$REPO_DIR"
+cd "$REPO_DIR"
+sudo -u metastats python3 -m venv "$REPO_DIR"/.venv
+sudo -u metastats "$REPO_DIR"/.venv/bin/pip install --upgrade pip
+sudo -u metastats "$REPO_DIR"/.venv/bin/pip install -r "$REPO_DIR"/requirements.txt
 ```
 
 ### 3. 创建并保护配置文件
 
 ```bash
-sudo -u metastats cp /opt/meta-stats/config.env.example /etc/meta-stats/config.env
+sudo -u metastats cp "$REPO_DIR"/config.env.example /etc/meta-stats/config.env
 sudo chmod 600 /etc/meta-stats/config.env
 sudo -u metastats nano /etc/meta-stats/config.env
 ```
@@ -151,7 +152,7 @@ ls -la /etc/meta-stats/config.env
 
 ### 4. 填写 UTM 映射（可选）
 
-编辑 `/opt/meta-stats/utm_map.csv`，每行填 `platform,video_id_or_permalink,utm_content`（支持直接填 `video_id` 或完整 `permalink`）。
+编辑 `$REPO_DIR/utm_map.csv`，每行填 `platform,video_id_or_permalink,utm_content`（支持直接填 `video_id` 或完整 `permalink`）。
 
 ---
 
@@ -159,13 +160,13 @@ ls -la /etc/meta-stats/config.env
 
 ```bash
 # 1. 检查令牌状态与到期时间
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --check-token
+sudo -u metastats "$REPO_DIR"/.venv/bin/python -m meta_stats --check-token
 
 # 2. 手动执行一次完整采集并生成报告
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --once
+sudo -u metastats "$REPO_DIR"/.venv/bin/python -m meta_stats --once
 
 # 3. 仅根据本地 SQLite 重新生成 CSV 报告（不调外部接口）
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --report
+sudo -u metastats "$REPO_DIR"/.venv/bin/python -m meta_stats --report
 ```
 
 查看输出与日志：
@@ -180,7 +181,8 @@ tail -n 50 /var/log/meta-stats/run.log
 ## 四、安装定时任务（cron）
 
 ```bash
-sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
+# crontab.example 里的 /path/to/meta-stats 是占位，安装时替换成你的仓库目录
+sed "s#/path/to/meta-stats#$REPO_DIR#g" "$REPO_DIR"/deploy/crontab.example | sudo crontab -u metastats -
 sudo crontab -l -u metastats
 ```
 
@@ -205,6 +207,14 @@ python -m pytest
 ## 六、部署只读 MCP 服务（供 Claude 自定义连接器使用）
 
 MCP 服务以独立系统用户 `mcpstats` 运行，仅只读访问 `/var/lib/meta-stats/stats.db`，无法读取 `/etc/meta-stats/config.env`（拿不到 Meta token）。
+
+下文 `$REPO_DIR` 是仓库目录（用一键安装时，就是你运行 `deploy/install.sh` 的那个目录）。先在终端设置：
+
+```bash
+cd <你的仓库目录> && REPO_DIR="$(pwd)"
+```
+
+`mcpstats` 需要能读到仓库目录。如果仓库放在 `/home/<用户>/` 下，而家目录权限是 750（Ubuntu 21.04 以后的默认值），`mcpstats` 读不到；这种情况建议把仓库放到 `/opt` 或 `/srv` 下再部署 MCP。
 
 ### 1. 创建 `mcpstats` 用户与目录权限
 
@@ -232,24 +242,24 @@ sudo -u mcpstats cat /etc/meta-stats/config.env
 
 ### 2. 创建 MCP 独立虚拟环境
 
-`/opt/meta-stats` 属主为 `metastats`（权限 755），因此由 root 创建只读供 `mcpstats` 使用的虚拟环境：
+仓库目录归采集用户所有，`mcpstats` 不能在里面建目录，因此由 root 创建只读供 `mcpstats` 使用的虚拟环境：
 
 ```bash
-sudo python3 -m venv /opt/meta-stats/.venv-mcp
-sudo /opt/meta-stats/.venv-mcp/bin/pip install --upgrade pip
-sudo /opt/meta-stats/.venv-mcp/bin/pip install -r /opt/meta-stats/requirements-mcp.txt
+sudo python3 -m venv "$REPO_DIR"/.venv-mcp
+sudo "$REPO_DIR"/.venv-mcp/bin/pip install --upgrade pip
+sudo "$REPO_DIR"/.venv-mcp/bin/pip install -r "$REPO_DIR"/requirements-mcp.txt
 ```
 
 ### 3. 配置 `/etc/meta-stats-mcp/config.env`
 
 ```bash
 # 生成 scrypt 密码哈希（不会明文保存密码）
-cd /opt/meta-stats && /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp hash-password
+cd "$REPO_DIR" && "$REPO_DIR"/.venv-mcp/bin/python -m meta_stats.mcp hash-password
 
 # 可选：生成 TOTP 密钥（推荐开启，扫码加入验证器 App）
-/opt/meta-stats/.venv-mcp/bin/python -c "import pyotp; print(pyotp.random_base32())"
+"$REPO_DIR"/.venv-mcp/bin/python -c "import pyotp; print(pyotp.random_base32())"
 
-sudo -u mcpstats cp /opt/meta-stats/config.mcp.env.example /etc/meta-stats-mcp/config.env
+sudo -u mcpstats cp "$REPO_DIR"/config.mcp.env.example /etc/meta-stats-mcp/config.env
 sudo chmod 600 /etc/meta-stats-mcp/config.env
 sudo -u mcpstats nano /etc/meta-stats-mcp/config.env
 ```
@@ -259,7 +269,8 @@ sudo -u mcpstats nano /etc/meta-stats-mcp/config.env
 ### 4. 安装并启动 systemd 服务
 
 ```bash
-sudo cp /opt/meta-stats/deploy/meta-stats-mcp.service /etc/systemd/system/
+# 服务文件是模板，@REPO_DIR@ 替换成你的仓库目录
+sed "s#@REPO_DIR@#$REPO_DIR#g" "$REPO_DIR"/deploy/meta-stats-mcp.service | sudo tee /etc/systemd/system/meta-stats-mcp.service >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now meta-stats-mcp
 sudo systemctl status meta-stats-mcp
@@ -297,6 +308,6 @@ curl -s https://<YOUR_MCP_SUBDOMAIN>/.well-known/oauth-authorization-server
 如需断开连接，在 Claude 中移除连接器，并在 VPS 上立即作废所有已签发令牌：
 
 ```bash
-cd /opt/meta-stats && sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
+cd "$REPO_DIR" && sudo -u mcpstats "$REPO_DIR"/.venv-mcp/bin/python -m meta_stats.mcp revoke-all
 ```
 

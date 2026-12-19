@@ -36,30 +36,12 @@ Umami 和 SMTP 均为可选配置：全留空时仅采集 Meta 数据并生成�
 Debian / Ubuntu 上先自己拉取代码（任意仓库地址、任意目录），再用平时登录的普通用户在仓库目录里一条命令完成部署说明第二到四节的其余步骤（可重复运行，不碰任何密钥）：
 
 ```bash
-git clone <你的仓库地址> /opt/meta-stats   # 需要对该目录有写权限
-cd /opt/meta-stats
+git clone <你的仓库地址> ~/meta-stats   # 任意目录都可以
+cd ~/meta-stats
 sudo bash deploy/install.sh
 ```
 
-完整的分步说明见 [deploy/install.md](deploy/install.md)。手动安装的简要步骤：
-
-```bash
-sudo useradd --system --create-home --shell /bin/bash metastats
-sudo mkdir -p /opt/meta-stats /var/lib/meta-stats/reports /var/log/meta-stats /etc/meta-stats
-sudo chown -R metastats:metastats /opt/meta-stats /var/lib/meta-stats /var/log/meta-stats /etc/meta-stats
-
-sudo -u metastats git clone https://github.com/lishuai9584/meta-stats.git /opt/meta-stats
-sudo -u metastats python3 -m venv /opt/meta-stats/.venv
-sudo -u metastats /opt/meta-stats/.venv/bin/pip install -r /opt/meta-stats/requirements.txt
-
-sudo -u metastats cp /opt/meta-stats/config.env.example /etc/meta-stats/config.env
-sudo chmod 600 /etc/meta-stats/config.env
-sudo -u metastats nano /etc/meta-stats/config.env    # 填入你自己的值
-
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --check-token
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --once
-sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
-```
+不用脚本、手动安装（建专用 `metastats` 用户）请按 [deploy/install.md](deploy/install.md) 的分步说明。
 
 真实的凭据只放在服务器上的 `/etc/meta-stats/config.env`，不要提交进仓库。
 

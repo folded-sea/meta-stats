@@ -36,30 +36,12 @@ Umami and SMTP are both optional — leave them blank to collect Meta data and g
 On Debian/Ubuntu, clone the repo yourself (any URL, any directory), then one command as your normal login user does the rest of sections 2-4 of the guide (safe to re-run, never touches secrets):
 
 ```bash
-git clone <your repo URL> /opt/meta-stats   # needs a directory you can write to
-cd /opt/meta-stats
+git clone <your repo URL> ~/meta-stats   # any directory works
+cd ~/meta-stats
 sudo bash deploy/install.sh
 ```
 
-The full step-by-step guide is [deploy/install.md](deploy/install.md) (in Chinese). The manual short version:
-
-```bash
-sudo useradd --system --create-home --shell /bin/bash metastats
-sudo mkdir -p /opt/meta-stats /var/lib/meta-stats/reports /var/log/meta-stats /etc/meta-stats
-sudo chown -R metastats:metastats /opt/meta-stats /var/lib/meta-stats /var/log/meta-stats /etc/meta-stats
-
-sudo -u metastats git clone https://github.com/lishuai9584/meta-stats.git /opt/meta-stats
-sudo -u metastats python3 -m venv /opt/meta-stats/.venv
-sudo -u metastats /opt/meta-stats/.venv/bin/pip install -r /opt/meta-stats/requirements.txt
-
-sudo -u metastats cp /opt/meta-stats/config.env.example /etc/meta-stats/config.env
-sudo chmod 600 /etc/meta-stats/config.env
-sudo -u metastats nano /etc/meta-stats/config.env    # fill in your own values
-
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --check-token
-sudo -u metastats /opt/meta-stats/.venv/bin/python -m meta_stats --once
-sudo crontab -u metastats /opt/meta-stats/deploy/crontab.example
-```
+To install by hand instead (with a dedicated `metastats` user), follow [deploy/install.md](deploy/install.md) (in Chinese).
 
 Keep real credentials only in `/etc/meta-stats/config.env` on the server. Never commit them.
 

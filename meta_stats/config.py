@@ -13,7 +13,8 @@ DEFAULT_CONFIG_PATH = Path("/etc/meta-stats/config.env")
 DEFAULT_DB_PATH = Path("/var/lib/meta-stats/stats.db")
 DEFAULT_REPORTS_DIR = Path("/var/lib/meta-stats/reports")
 DEFAULT_LOG_FILE = Path("/var/log/meta-stats/run.log")
-DEFAULT_UTM_MAP_PATH = Path("/opt/meta-stats/utm_map.csv")
+# utm_map.csv lives in the repo checkout, wherever it was cloned.
+DEFAULT_UTM_MAP_PATH = Path(__file__).resolve().parent.parent / "utm_map.csv"
 
 REQUIRED_FOR_ONCE = (
     "META_APP_ID",
