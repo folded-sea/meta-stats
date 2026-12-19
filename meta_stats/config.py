@@ -13,8 +13,8 @@ DEFAULT_CONFIG_PATH = Path("/etc/meta-stats/config.env")
 DEFAULT_DB_PATH = Path("/var/lib/meta-stats/stats.db")
 DEFAULT_REPORTS_DIR = Path("/var/lib/meta-stats/reports")
 DEFAULT_LOG_FILE = Path("/var/log/meta-stats/run.log")
-# utm_map.csv lives in the repo checkout, wherever it was cloned.
-DEFAULT_UTM_MAP_PATH = Path(__file__).resolve().parent.parent / "utm_map.csv"
+# User data, kept next to config.env (not in the repo). Override with UTM_MAP_PATH.
+DEFAULT_UTM_MAP_PATH = Path("/etc/meta-stats/utm_map.csv")
 
 REQUIRED_FOR_ONCE = (
     "META_APP_ID",
@@ -58,6 +58,7 @@ class Config:
     report_email: bool = False
     umami_enabled: bool = False
     smtp_enabled: bool = False
+    utm_map_path: Path = DEFAULT_UTM_MAP_PATH
     config_path: Path | None = None
 
     def secret_values(self) -> list[str]:
@@ -169,6 +170,7 @@ def load_config(
         report_email=(smtp_enabled and report_email_raw == "on"),
         umami_enabled=umami_enabled,
         smtp_enabled=smtp_enabled,
+        utm_map_path=Path(raw.get("UTM_MAP_PATH", "").strip() or DEFAULT_UTM_MAP_PATH),
         config_path=path,
     )
 

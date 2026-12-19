@@ -60,7 +60,7 @@ sudo bash deploy/install.sh
 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`、`MAIL_TO` | **可选**：邮件配置（STARTTLS，465 端口用 SSL）；留空时告警只写日志 |
 | `REPORT_EMAIL` | `on` 每天发送 CSV 报告邮件（需配置 SMTP），`off` 只把 CSV 留在服务器上 |
 
-要把视频和网站访问对上，在 `utm_map.csv` 里加行：`platform,video_id_or_permalink,utm_content`，并在随视频发布的链接里用同一个 `utm_content`。
+要把视频和网站访问对上，在 `/etc/meta-stats/utm_map.csv`（安装脚本从 `utm_map.csv.example` 复制；可用 `UTM_MAP_PATH` 改路径）里加行：`platform,video_id_or_permalink,utm_content`，并在随视频发布的链接里用同一个 `utm_content`。
 
 ## 用法
 

@@ -8,12 +8,12 @@
 
 ### 1. Meta 应用与令牌（方案 A：系统用户，推荐）
 
-1. 打开 [developers.facebook.com](https://developers.facebook.com/)，新建一个 **企业（Business）** 类型应用，归属企业资产组合「Miles Li」，保持**开发模式**即可。
+1. 打开 [developers.facebook.com](https://developers.facebook.com/)，新建一个 **企业（Business）** 类型应用，归属你的企业资产组合（Business Portfolio），保持**开发模式**即可。
 2. 在应用后台 **设置 → 高级** 中开启 **要求应用密钥（Require App Secret）**（脚本会自动附带 `appsecret_proof`）。
 3. 在 Meta Business Suite **企业设置 → 用户 → 系统用户** 中新建一个**普通系统用户**（例如 `stats-reader`）。
 4. 给该系统用户分配资产：
-   - Facebook 主页 **Folded Sea**：仅分配「查看数据分析」类只读权限。
-   - Instagram 账号 **hey.milesli**：仅分配只读权限。
+   - 你的 Facebook 主页：仅分配「查看数据分析」类只读权限。
+   - 你的 Instagram 专业账号：仅分配只读权限。
    - 应用：分配第 1 步创建的应用。
 5. 生成系统用户令牌：
    - 有效期选择 **60 天**（脚本每 30 天自动续期并写回 `config.env`）。
@@ -23,7 +23,7 @@
 > **备选方案 B（如企业设置里给系统用户选不到应用）：**
 > 1. 在 Graph API Explorer 选择上述应用，用主页管理员个人账号授权上述 5 个权限，获取短期用户令牌。
 > 2. 调 `GET https://graph.facebook.com/v27.0/oauth/access_token?grant_type=fb_exchange_token&client_id=<APP_ID>&client_secret=<APP_SECRET>&fb_exchange_token=<SHORT_TOKEN>` 换取 60 天长期用户令牌。
-> 3. 调 `GET https://graph.facebook.com/v27.0/me/accounts?access_token=<LONG_TOKEN>` 获取 Folded Sea 的主页令牌填入 `META_TOKEN`。
+> 3. 调 `GET https://graph.facebook.com/v27.0/me/accounts?access_token=<LONG_TOKEN>` 获取你的主页令牌填入 `META_TOKEN`。
 
 ### 2. 可选：网站访客（Umami 只读 API key）
 
@@ -121,7 +121,7 @@ Host github.com
 EOF'
 sudo chmod 600 /home/metastats/.ssh/config
 
-sudo -u metastats git clone git@github.com:lishuai9584/meta-stats.git "$REPO_DIR"
+sudo -u metastats git clone git@github.com:<你的账号>/meta-stats.git "$REPO_DIR"
 cd "$REPO_DIR"
 sudo -u metastats python3 -m venv "$REPO_DIR"/.venv
 sudo -u metastats "$REPO_DIR"/.venv/bin/pip install --upgrade pip
@@ -141,7 +141,7 @@ sudo -u metastats nano /etc/meta-stats/config.env
 - `META_APP_ID` / `META_APP_SECRET`：Meta 应用编号与密钥。
 - `META_TOKEN`：系统用户令牌（或方案 B 的主页令牌）。
 - `META_TOKEN_REFRESHED_AT`：首次填入当前 UTC 时间（例如 `2026-12-17T00:00:00Z`），脚本会在满 30 天时自动续期并更新该字段。
-- `FB_PAGE_ID`：Folded Sea 的 Facebook Page ID。
+- `FB_PAGE_ID`：你的 Facebook Page ID。
 - `IG_USER_ID`：可留空，脚本会自动通过 `GET /{FB_PAGE_ID}?fields=instagram_business_account` 读取。
 - `UMAMI_URL` / `UMAMI_API_KEY` / `UMAMI_WEBSITE_IDS`：**可选**，三项全填时启用 Umami 网站访客统计，全留空则跳过。
 - `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `MAIL_FROM` / `MAIL_TO` / `REPORT_EMAIL`：**可选**，不配时告警仅写日志、日报不发邮件（CSV 照常生成）；配置后 `REPORT_EMAIL=on` 每天发送带 CSV 附件的报告邮件。
@@ -155,7 +155,7 @@ ls -la /etc/meta-stats/config.env
 
 ### 4. 填写 UTM 映射（可选）
 
-编辑 `$REPO_DIR/utm_map.csv`，每行填 `platform,video_id_or_permalink,utm_content`（支持直接填 `video_id` 或完整 `permalink`）。
+编辑 `/etc/meta-stats/utm_map.csv`（一键安装会从仓库里的 `utm_map.csv.example` 复制；也可用配置项 `UTM_MAP_PATH` 指定别的路径），每行填 `platform,video_id_or_permalink,utm_content`（支持直接填 `video_id` 或完整 `permalink`）。
 
 ---
 

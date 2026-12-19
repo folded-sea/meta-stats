@@ -60,7 +60,7 @@ All settings live in `config.env` (see [config.env.example](config.env.example))
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` | **Optional**: email settings (STARTTLS, or SSL on port 465); leave blank to log alerts only |
 | `REPORT_EMAIL` | `on` to email the daily CSV (requires SMTP), `off` to keep it on the server only |
 
-To link videos to site visits, add rows to `utm_map.csv`: `platform,video_id_or_permalink,utm_content`, and use the same `utm_content` in the link you post with the video.
+To link videos to site visits, add rows to `/etc/meta-stats/utm_map.csv` (copied from `utm_map.csv.example` by the installer; set `UTM_MAP_PATH` to use another path): `platform,video_id_or_permalink,utm_content`, and use the same `utm_content` in the link you post with the video.
 
 ## Usage
 

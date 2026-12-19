@@ -38,6 +38,7 @@ DATA_DIR="/var/lib/meta-stats"
 LOG_DIR="/var/log/meta-stats"
 CONF_DIR="/etc/meta-stats"
 CONF_FILE="${CONF_DIR}/config.env"
+UTM_FILE="${CONF_DIR}/utm_map.csv"
 VENV="${APP_DIR}/.venv"
 MCP_VENV="${APP_DIR}/.venv-mcp"
 MCP_USER="mcpstats"
@@ -77,7 +78,7 @@ strip_cron_block() {
 # ---------------------------------------------------------------- 0. checks
 step "Checking environment"
 [[ "${EUID}" -eq 0 ]] || die "Please run with sudo: sudo bash ${APP_DIR}/deploy/install.sh"
-[[ -f "${APP_DIR}/requirements.txt" && -d "${APP_DIR}/meta_stats" && -f "${APP_DIR}/config.env.example" ]] \
+[[ -f "${APP_DIR}/pyproject.toml" && -d "${APP_DIR}/meta_stats" && -f "${APP_DIR}/config.env.example" ]] \
   || die "${APP_DIR} does not look like a meta-stats checkout. Clone the repo first and run deploy/install.sh from it."
 command -v apt-get >/dev/null 2>&1 || die "Only Debian/Ubuntu (apt) is supported. Follow docs/install.md by hand."
 info "Install directory: ${APP_DIR}"
@@ -172,6 +173,14 @@ fi
 chown "${RUN_USER}:${RUN_GROUP}" "${CONF_FILE}"
 chmod 600 "${CONF_FILE}"
 info "${CONF_FILE}: $(stat -c '%A %U:%G' "${CONF_FILE}")"
+if [[ -f "${UTM_FILE}" ]]; then
+  info "${UTM_FILE} already exists; left unchanged"
+else
+  cp "${APP_DIR}/utm_map.csv.example" "${UTM_FILE}"
+  chown "${RUN_USER}:${RUN_GROUP}" "${UTM_FILE}"
+  chmod 640 "${UTM_FILE}"
+  info "Created ${UTM_FILE} from utm_map.csv.example"
+fi
 
 # ---------------------------------------------------------------- 5. cron
 step "Daily cron job"
