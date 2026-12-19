@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from meta_stats.fb_metrics import analyze_retention_graph, social_action
+from meta_stats.fb_metrics import retention_end as retention_end_of
 from meta_stats.store import Store
 
 PACIFIC_TZ = ZoneInfo("America/Los_Angeles")
@@ -70,14 +72,14 @@ Meta metrics are cumulative (lifetime since publish); Umami metrics are summed d
 | `avg_watch_sec` | Average watch time in seconds (FB: `post_video_avg_time_watched / 1000`; IG: `ig_reels_avg_watch_time / 1000`). |
 | `avg_watch_pct` | `avg_watch_sec / length_sec` (blank when video length is unavailable, e.g. IG). |
 | `total_watch_sec` | Total watch time in seconds, replays included (FB: `post_video_view_time / 1000`; IG: `ig_reels_video_view_total_time / 1000`). |
-| `retention_3s` | Approximate retention percentage around 3 seconds from FB `post_video_retention_graph`. |
-| `retention_end` | FB: last point of `post_video_retention_graph`, the share of plays still watching at the end; IG: blank. |
-| `biggest_drop_sec` | Approximate timestamp (seconds) of the steepest drop in FB `post_video_retention_graph`. |
+| `retention_3s` | FB: share of plays still watching at 3 seconds, read off `post_video_retention_graph` (40 equal intervals over the Reel's length; matches Business Suite's retention chart at 0:03). Blank when the curve Meta returns stops before 3 s or the length is unknown. |
+| `retention_end` | FB: share of plays still watching at the end (point 40 of `post_video_retention_graph`). Blank when Meta's curve stops before the end, which it does when nobody watched that far; no estimate is filled in. IG: blank. |
+| `biggest_drop_sec` | FB: time (seconds) at the end of the steepest fall in `post_video_retention_graph`, each point being 1/40 of the Reel's length. |
 | `skip_rate` | IG `reels_skip_rate` (estimated 3-second skip rate). |
 | `interactions` | IG: `total_interactions`; FB: `reactions_or_likes + comments_shares`, which is how Business Suite counts interactions. |
 | `reactions_or_likes` | FB: sum of `post_video_likes_by_reaction_type`; IG: `likes`. |
-| `comments` | IG: `comments`; FB: the `COMMENT` part of `post_video_social_actions` when Meta breaks it down, else blank. |
-| `shares` | IG: `shares`; FB: the `SHARE` part of `post_video_social_actions` when Meta breaks it down, else blank. |
+| `comments` | IG: `comments`; FB: the `COMMENT` part of `post_video_social_actions` when Meta breaks it down by type (`0` when that type is absent from the breakdown), else blank. |
+| `shares` | IG: `shares`; FB: the `SHARE` part of `post_video_social_actions` when Meta breaks it down by type (`0` when that type is absent from the breakdown), else blank. |
 | `comments_shares` | FB: `post_video_social_actions` (comments + shares combined); IG: `comments + shares`. |
 | `saves` | IG: `saved`; FB: blank. |
 | `follows` | FB: `post_video_followers`; IG: blank. |
@@ -161,81 +163,9 @@ def _sum_json_or_num(metrics: dict[str, Any], name: str) -> float | None:
     return None
 
 
-def _retention_end(graph: Any) -> float | None:
-    """Last point of Meta's retention curve: the share of plays still watching at the end."""
-    points: list[tuple[int, float]] = []
-    if isinstance(graph, dict):
-        for k, v in graph.items():
-            try:
-                points.append((int(k), float(v)))
-            except (ValueError, TypeError):
-                continue
-    elif isinstance(graph, list):
-        points = [(i, float(v)) for i, v in enumerate(graph) if isinstance(v, (int, float))]
-    if len(points) < 2:
-        return None
-    return max(points)[1]
-
-
-def _social_action(obj: Any, key: str) -> float | None:
-    """One action type (COMMENT or SHARE) from FB post_video_social_actions, if broken down."""
-    if not isinstance(obj, dict):
-        return None
-    for k, v in obj.items():
-        if str(k).upper() == key and isinstance(v, (int, float)):
-            return float(v)
-    return None
-
-
 def _sum_present(*values: float | None) -> float | None:
     present = [v for v in values if v is not None]
     return sum(present) if present else None
-
-
-def _analyze_retention_graph(
-    graph: Any, length_sec: float | None
-) -> tuple[float | None, float | None]:
-    """Compute approximate retention at 3s and timestamp (sec) of largest drop."""
-    if not graph:
-        return None, None
-
-    points: list[tuple[int, float]] = []
-    if isinstance(graph, dict):
-        for k, v in graph.items():
-            try:
-                idx = int(k)
-                val = float(v)
-                points.append((idx, val))
-            except (ValueError, TypeError):
-                continue
-        points.sort(key=lambda item: item[0])
-    elif isinstance(graph, list):
-        for idx, v in enumerate(graph):
-            if isinstance(v, (int, float)):
-                points.append((idx, float(v)))
-
-    if len(points) < 2:
-        return None, None
-
-    values = [p[1] for p in points]
-    num_intervals = max(1, len(values) - 1)
-    step_sec = (length_sec / num_intervals) if (length_sec and length_sec > 0) else 1.0
-
-    # Retention around 3 seconds
-    idx_3s = min(len(values) - 1, max(0, round(3.0 / step_sec)))
-    retention_3s = values[idx_3s]
-
-    # Steepest drop between consecutive buckets
-    max_drop = -1.0
-    drop_idx = 1
-    for i in range(1, len(values)):
-        drop = values[i - 1] - values[i]
-        if drop > max_drop:
-            max_drop = drop
-            drop_idx = i
-
-    biggest_drop_sec = round(drop_idx * step_sec, 1) if max_drop > 0 else None
-    return retention_3s, biggest_drop_sec
 
 
 def generate_report(
@@ -323,8 +253,8 @@ def generate_report(
                 avg_watch_sec = avg_ms / 1000.0
 
             ret_graph = _get_json(today_m, "post_video_retention_graph")
-            retention_3s, biggest_drop_sec = _analyze_retention_graph(ret_graph, length_sec)
-            retention_end = _retention_end(ret_graph)
+            retention_3s, biggest_drop_sec = analyze_retention_graph(ret_graph, length_sec)
+            retention_end = retention_end_of(ret_graph)
 
             view_ms = _get_num(today_m, "post_video_view_time")
             if view_ms is not None:
@@ -338,8 +268,8 @@ def generate_report(
             if comments_shares is not None:
                 notes.append("FB comments+shares combined")
             social = _get_json(today_m, "post_video_social_actions")
-            comments = _social_action(social, "COMMENT")
-            shares = _social_action(social, "SHARE")
+            comments = social_action(social, "COMMENT")
+            shares = social_action(social, "SHARE")
             interactions = _sum_present(reactions_or_likes, comments_shares)
 
             follows = _get_num(today_m, "post_video_followers")
