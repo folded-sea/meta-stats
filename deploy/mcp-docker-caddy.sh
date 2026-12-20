@@ -52,9 +52,13 @@ main() {
   local NET GW SUBNET
   NET="$(docker inspect "${CADDY}" -f '{{range $n, $v := .NetworkSettings.Networks}}{{$n}}{{"\n"}}{{end}}' | head -n 1)"
   [[ -n "${NET}" && "${NET}" != "host" ]] || die "容器 ${CADDY} 用的是 host 网络或没有网络，这时不需要本脚本：按第 5 节普通 Caddy 的做法（反代 127.0.0.1:${PORT}）。"
-  GW="$(docker network inspect "${NET}" -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' | awk '{print $1}')"
-  SUBNET="$(docker network inspect "${NET}" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | awk '{print $1}')"
-  [[ -n "${GW}" && -n "${SUBNET}" ]] || die "读不到网络 ${NET} 的网关或网段。"
+  # Take the IPv4 entry: a network with IPv6 on can list the IPv6 one first.
+  local V4
+  V4="$(docker network inspect "${NET}" -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{"\n"}}{{end}}' \
+    | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ {print; exit}')"
+  SUBNET="${V4%% *}"
+  GW="${V4#* }"
+  [[ -n "${V4}" && "${GW}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "读不到网络 ${NET} 的 IPv4 网关或网段。"
   info "Caddy 容器：${CADDY}   网络：${NET}   网关：${GW}   网段：${SUBNET}"
 
   # The site file goes to the host folder mounted at /srv/sites, which the Caddyfile imports.
@@ -71,6 +75,9 @@ main() {
 
   # ---------------------------------------------------------- 2. MCP listens on the gateway
   step "2/5 让 MCP 服务监听网关 ${GW}:${PORT}"
+  local OLD_GW OLD_SUBNET
+  OLD_GW="$(cfg_value "${MCP_CONF}" MCP_HOST)"
+  OLD_SUBNET="$(cfg_value "${MCP_CONF}" MCP_TRUSTED_PROXIES)"
   cp -p "${MCP_CONF}" "${MCP_CONF}.bak"
   set_kv "${MCP_CONF}" MCP_DOMAIN "${DOMAIN}"
   set_kv "${MCP_CONF}" MCP_HOST "${GW}"
@@ -91,6 +98,14 @@ main() {
 
   # ---------------------------------------------------------- 3. firewall
   step "3/5 防火墙"
+  # The gateway changed (e.g. after docker compose down): drop the rule for the old one.
+  if command -v ufw >/dev/null 2>&1 && [[ -n "${OLD_GW}" && -n "${OLD_SUBNET}" ]] \
+    && [[ "${OLD_GW}" != "${GW}" || "${OLD_SUBNET}" != "${SUBNET}" ]] \
+    && [[ "${OLD_GW}" != "127.0.0.1" && "${OLD_SUBNET}" != "127.0.0.1" ]]; then
+    if ufw delete allow from "${OLD_SUBNET}" to "${OLD_GW}" port "${PORT}" proto tcp >/dev/null 2>&1; then
+      info "已删除旧网关的 ufw 规则（${OLD_SUBNET} -> ${OLD_GW}:${PORT}），如果有的话"
+    fi
+  fi
   if command -v ufw >/dev/null 2>&1 && grep -q 'Status: active' <<<"$(ufw status 2>/dev/null || true)"; then
     ufw allow from "${SUBNET}" to "${GW}" port "${PORT}" proto tcp >/dev/null
     info "ufw 开着：只放行 ${SUBNET} 访问 ${GW}:${PORT}"
@@ -104,11 +119,15 @@ main() {
   [[ -f "${SITE}" ]] && OLD_SITE="$(cat "${SITE}")"
   render > "${SITE}"
   chmod 644 "${SITE}"
-  if ! docker exec "${CADDY}" caddy validate --config "${CADDYFILE}" --adapter caddyfile >/tmp/meta-stats-caddy-validate.log 2>&1; then
+  local VLOG
+  VLOG="$(mktemp)"
+  if ! docker exec "${CADDY}" caddy validate --config "${CADDYFILE}" --adapter caddyfile >"${VLOG}" 2>&1; then
     if [[ -n "${OLD_SITE}" ]]; then printf '%s\n' "${OLD_SITE}" > "${SITE}"; else rm -f "${SITE}"; fi
-    tail -n 15 /tmp/meta-stats-caddy-validate.log | sed 's/^/    | /'
+    tail -n 15 "${VLOG}" | sed 's/^/    | /'
+    rm -f "${VLOG}"
     die "Caddy 配置校验没通过（上面是报错），已撤回刚生成的站点文件，线上 Caddy 没有改动。"
   fi
+  rm -f "${VLOG}"
   docker exec "${CADDY}" caddy reload --config "${CADDYFILE}" --adapter caddyfile >/dev/null 2>&1 \
     || die "Caddy 重新加载失败。看原因：sudo docker logs --tail 50 ${CADDY}"
   info "已写入 ${SITE}，Caddy 已重新加载（其他站点不受影响）"
@@ -141,6 +160,7 @@ step() { printf '\n==> %s\n' "$*"; }
 info() { printf '    %s\n' "$*"; }
 die() { printf '\n错误：%s\n' "$*" >&2; exit 1; }
 cfg_filled() { grep -Eq "^${2}=[\"']?[^[:space:]\"']" "$1"; }
+cfg_value() { grep -E "^${2}=" "$1" | tail -n 1 | cut -d= -f2- | tr -d "\"' " || true; }
 set_kv() {  # set_kv <file> <key> <value>: replace the key's line, or append it
   if grep -q "^${2}=" "$1"; then
     sed -i "s#^${2}=.*#${2}=${3}#" "$1"
