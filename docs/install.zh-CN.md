@@ -99,24 +99,31 @@ curl -s https://<YOUR_MCP_HOST>/.well-known/oauth-authorization-server
 
 在 Claude 里添加：**Customize → Connectors → Add custom connector**，URL 填 `https://<YOUR_MCP_HOST>/mcp`，Authentication 选 **Sign in now**，OAuth client 选 **Register automatically**，然后点 **Connect**，用密码（和 TOTP 验证码）登录。只在自己刚点了 **Connect** 之后才在登录页输密码，别人发来的链接不要填。
 
+### DNS 在 Cloudflare 时
+
+**必须**：把 MCP 域名设成「仅 DNS」（灰色云）。在 Cloudflare 后台：选你的域名 → **DNS** → **Records** → 找到 MCP 域名那一条 A 记录 → **Edit** → 把 **Proxy status** 从橙色云点成灰色云（显示 **DNS only**）→ **Save**。
+
+这样 Caddy 能自己签发 HTTPS 证书，也能看到访客的真实地址（登录失败锁定靠它）。DNS 不在 Cloudflare 的话跳过这一步。
+
+如果你非要开代理（橙色云）：SSL/TLS 要选 **Full (strict)**；而且所有访客都会显示成 Cloudflare 的地址，登录失败锁定会把所有人当成同一个人。不推荐。
+
 ### Caddy 跑在 Docker 容器里时
 
-如果 Caddy 跑在 Docker 容器里（比如一个已经承载你其他站点的 docker-compose 栈），它访问不到宿主机的 `127.0.0.1:8787`：在容器里，127.0.0.1 指的是容器自己。改让 MCP 服务监听 Caddy 所在 Docker 网络的网关地址。这个地址只存在于这台服务器上，端口仍然不会暴露到公网，你的其他站点也不受影响。
+**必须**：只有这一条（把 `mcp.example.com` 换成你的 MCP 域名）：
 
-1. 查出网络的网关和网段（把 `caddy` 换成你的 Caddy 容器名，见 `sudo docker ps`）：
+```bash
+sudo bash /opt/meta-stats/deploy/mcp-docker-caddy.sh mcp.example.com
+```
 
-   ```bash
-   sudo docker inspect caddy -f '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{$v.Gateway}} {{$v.IPAddress}}{{end}}'
-   sudo docker network inspect <network> -f '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
-   ```
+运行前要做好两件事：上面 `MCP_PASSWORD_HASH` 已填进 `/etc/meta-stats-mcp/config.env`；域名的 A 记录已指向这台服务器（Cloudflare 的话是灰色云）。
 
-2. 在 `/etc/meta-stats-mcp/config.env` 里，把 `MCP_HOST` 设为网关（例如 `172.18.0.1`），`MCP_TRUSTED_PROXIES` 设为网段（例如 `172.18.0.0/16`）。后者让登录锁定看到访客的真实地址，而不是 Caddy 的地址。然后 `sudo systemctl restart meta-stats-mcp`，用 `sudo ss -ltnp | grep 8787` 确认只监听网关地址。
-3. 只有 `sudo ufw status` 显示 `Status: active` 时才需要这一步：只放行这个网段访问该端口，`sudo ufw allow from 172.18.0.0/16 to 172.18.0.1 port 8787 proto tcp`。ufw 没开就跳过。
-4. 以 `deploy/meta-stats-mcp.caddy.example` 为模板给 Caddy 加一个站点（只放行 MCP 的路径，其余返回 404）。如果你的 Caddyfile 会读入 `/srv/sites/*.caddy`，就把它存成 `/srv/sites/meta-stats-mcp.caddy`；否则把这段加进 Caddyfile。然后重新加载 Caddy，compose 栈的写法是：`sudo docker compose ... exec caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`。
+它会自动：找到 Caddy 容器和它的 Docker 网络；让 MCP 服务监听这个网络的网关地址（Caddy 在容器里访问不到宿主机的 127.0.0.1；网关地址只在这台服务器上，端口不会暴露到公网），并把 `MCP_DOMAIN`、`MCP_HOST`、`MCP_TRUSTED_PROXIES` 写进配置；ufw 开着就只放行这个网段；生成 Caddy 站点文件（只放行 MCP 的路径，其余返回 404）；先校验再重新加载 Caddy，校验不过就撤回，你的其他站点不受影响；最后从外部检查 `https://<域名>/mcp` 是否返回 401。结尾会用中文告诉你还有没有必须做的事。
 
-对 Caddy 所在的栈执行过 `docker compose down` 之后，网络会重新创建，网关和网段可能变化。重新跑一遍第 1 步的两条命令；如果变了，同步更新 `MCP_HOST`、`MCP_TRUSTED_PROXIES`、ufw 规则和 Caddy 站点里的地址，再重启 `meta-stats-mcp`、重新加载 Caddy。
+这个脚本要求 Caddy 容器把站点目录挂载在 `/srv/sites`，并且 Caddyfile 读入 `/srv/sites/*.caddy`。不是这样的话，它什么也不改，会生成站点配置并告诉你贴到哪里、再运行哪条命令。
 
-如果 DNS 在 Cloudflare，MCP 子域名的 A 记录请设为**仅 DNS**（灰色云）。这样 Caddy 直接签发证书、直接看到访客的真实地址，Cloudflare 代理的超时和缓冲也不会影响 MCP 的长连接响应。如果改成代理（橙色云），SSL/TLS 要选 **Full (strict)**，而且所有请求都会从 Cloudflare 的地址到达 Caddy：登录锁定和 IP 白名单就要改用 Cloudflare 的 `CF-Connecting-IP` 头（或 Cloudflare 的 WAF 规则）。
+**可选**：对 Caddy 所在的栈执行过 `docker compose down` 之后，网关可能变化，再运行一次同一条命令即可。
+
+### 让所有客户端退出登录
 
 立即让所有客户端退出登录：
 
@@ -126,13 +133,33 @@ sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/meta-stats-mcp revoke-all
 
 刷新令牌严格轮换，没有宽限期：刷新时断网的话，重新登录一次即可。对公网开放前请先看 [SECURITY.md](../SECURITY.md)。
 
-## 6. 升级
+## 6. 更新（以后每次都只跑这一条）
 
 ```bash
-sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/install.sh
+sudo bash /opt/meta-stats/deploy/update.sh
 ```
 
-用了 MCP 服务的话，第二条命令加 `--with-mcp`。脚本会重新安装包，保留你的配置、数据和定时任务设置。
+**必须**：只有上面这一条。它会依次：
+
+1. 拉取最新代码（服务器上有人改过仓库里的文件时，会停下并告诉你怎么处理，不会覆盖）；
+2. 重新安装。已经装过 MCP 服务的会自动带上 `--with-mcp`，不用自己加；配置、数据和定时任务都保留；
+3. 健康检查：命令能否启动、Meta 令牌是否有效、定时任务在不在、数据库最近写入时间；装了 MCP 的再查服务是否在运行、本机接口是否返回 401（要求登录，正常）；
+4. 最后用中文列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。
+
+**可选**（每一项都可以跳过）：
+
+| 命令 | 做什么 | 什么时候可以跳过 |
+| --- | --- | --- |
+| `sudo -u metastats /opt/meta-stats/.venv/bin/meta-stats --once` | 现在就采集一次，马上刷新数据库和 CSV | 不急着看今天的数字就跳过：定时任务每天 UTC 15:00（太平洋时间 7:00）自动采集 |
+| `sudo bash /opt/meta-stats/deploy/update.sh --with-mcp` | 第一次加装 MCP 服务 | 已经装过 MCP，或者不用 MCP |
+
+如果提示 `deploy/update.sh: No such file or directory`，说明服务器上的代码比这个脚本还旧。只需这一次，改用：
+
+```bash
+sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/update.sh
+```
+
+安装脚本的详细输出在 `/var/log/meta-stats/update-install.log`，出错时脚本会把最后 40 行直接显示出来。
 
 ## 7. 卸载
 

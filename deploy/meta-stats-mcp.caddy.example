@@ -1,6 +1,8 @@
 # Caddy site for the meta-stats MCP server when Caddy runs in a Docker container
 # (for example a docker-compose stack that imports /srv/sites/*.caddy).
 #
+# Normally you don't edit this by hand: deploy/mcp-docker-caddy.sh fills it in,
+# saves it and reloads Caddy. By hand:
 # 1. Replace mcp.example.com with your MCP host name (DNS A record to this server).
 # 2. Replace 172.18.0.1 with the gateway of the Caddy container's Docker network
 #    (the same address as MCP_HOST in /etc/meta-stats-mcp/config.env).
