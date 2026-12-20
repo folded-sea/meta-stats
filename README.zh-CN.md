@@ -53,7 +53,7 @@ sudo bash /opt/meta-stats/deploy/install.sh
 | `FB_PAGE_ID` | Facebook 主页 ID |
 | `IG_USER_ID` | Instagram 账号 ID；留空时从主页自动读取 |
 | `UTM_MAP_PATH` | 可选：`utm_map.csv` 的路径（默认 `/etc/meta-stats/utm_map.csv`） |
-| `META_STATS_LANG` | 可选：填 `zh` 时 `deploy/update.sh` 和 `deploy/mcp-docker-caddy.sh` 输出中文（默认英文） |
+| `META_STATS_LANG` | 可选：填 `zh` 时 `deploy/update.sh` 输出中文（默认英文） |
 | `UMAMI_URL`、`UMAMI_API_KEY`、`UMAMI_WEBSITE_IDS` | 可选：见[可选集成](#可选集成) |
 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`、`MAIL_TO`、`REPORT_EMAIL` | 可选：见[可选集成](#可选集成) |
 

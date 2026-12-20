@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck deploy/install.sh deploy/update.sh deploy/mcp-docker-caddy.sh tests/install_smoke.sh scripts/check.sh
+      - run: shellcheck deploy/install.sh deploy/update.sh tests/install_smoke.sh scripts/check.sh
 
   install-smoke:
     name: install smoke test (${{ matrix.image }})

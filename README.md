@@ -53,7 +53,7 @@ All settings live in `/etc/meta-stats/config.env` (see [config.env.example](conf
 | `FB_PAGE_ID` | Facebook Page ID |
 | `IG_USER_ID` | Instagram account ID; leave empty to read it from the Page |
 | `UTM_MAP_PATH` | Optional: path to `utm_map.csv` (default `/etc/meta-stats/utm_map.csv`) |
-| `META_STATS_LANG` | Optional: `zh` for Chinese output from `deploy/update.sh` and `deploy/mcp-docker-caddy.sh` (default English) |
+| `META_STATS_LANG` | Optional: `zh` for Chinese output from `deploy/update.sh` (default English) |
 | `UMAMI_URL`, `UMAMI_API_KEY`, `UMAMI_WEBSITE_IDS` | Optional: see [Optional integrations](#optional-integrations) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO`, `REPORT_EMAIL` | Optional: see [Optional integrations](#optional-integrations) |
 

@@ -7,12 +7,10 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ### Added
 
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), GitHub issue and pull request templates, and a GitHub Actions workflow that runs ruff, pytest (Python 3.10 and 3.12), shellcheck and the install smoke test (`debian:12`, `ubuntu:24.04`) on every pull request.
-- `META_STATS_LANG` (optional, in `config.env`): `deploy/update.sh` and `deploy/mcp-docker-caddy.sh` now print English by default, and Chinese with `META_STATS_LANG=zh` (or a `zh_*` locale).
+- `META_STATS_LANG` (optional, in `config.env`): `deploy/update.sh` now prints English by default, and Chinese with `META_STATS_LANG=zh` (or a `zh_*` locale).
 - The MCP sign-in page and its error pages show English and Chinese side by side (they were Chinese only).
 - `deploy/update.sh`: updating is one command, `sudo bash /opt/meta-stats/deploy/update.sh`. It pulls (refusing to overwrite local changes), reinstalls with `--with-mcp` when the MCP server is already installed, runs a health check (command, token, cron job, database time, MCP service and local endpoint) and prints what is OK, what must be done and what is optional. The install docs' update section is rewritten around it.
-- `deploy/mcp-docker-caddy.sh <host>`: sets up the MCP server behind Caddy in a Docker container in one command (IPv4 gateway and subnet, old ufw rule dropped when the gateway changes, MCP config, ufw when active, Caddy site validated before reload and rolled back on failure, external 401 check). The Cloudflare DNS note is cut to the one recommended action (grey cloud) with where to click.
 - `MCP_TRUSTED_PROXIES` (IPs or CIDRs, default `127.0.0.1`): the reverse proxies whose `X-Forwarded-For` the MCP server trusts, so the login lockout sees real client addresses behind a proxy that is not on loopback. `*` is refused. A CIDR with host bits set (`172.18.0.1/16`) is normalized to its network (`172.18.0.0/16`), because uvicorn would otherwise treat it as a literal and trust nothing.
-- Docs and `deploy/meta-stats-mcp.caddy.example` for running the MCP server behind Caddy in a Docker container: listen on the Docker network gateway, trust its subnet, pass only the MCP paths.
 - The MCP systemd unit starts after `docker.service` when Docker is installed.
 
 ### Fixed
@@ -24,6 +22,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Changed
 
+- The MCP server is documented behind Nginx only: `deploy/nginx-mcp.conf.example` now passes only the MCP paths (everything else 404), streams answers without buffering, keeps long-lived connections open and sets `X-Forwarded-For` to the real client address; `docs/install.md` has copy-paste commands for Nginx + certbot. The Caddy examples are removed.
 - Facebook `plays` is now total plays including replays (`fb_reels_total_plays`), the figure Business Suite shows as Views, so it matches Meta's numbers and Instagram's `plays` (`views`). `plays_delta_1d` follows it. First plays without replays (`blue_reels_play_count`) move to a new `initial_plays` column in the CSV and the MCP tools. `plays_incl_replays` stays, now equal to `plays` for Facebook. Stored snapshots are unchanged, so older dates show the new meaning too.
 - New CSV and MCP fields, all from metrics the collector already stores, so no extra API requests: `reach` (IG), `total_watch_sec` (FB and IG), `retention_end` (FB, last point of the retention curve), `interactions` (IG `total_interactions`; FB reactions + comments + shares, the way Business Suite counts them), and `comments` and `shares` on their own (IG; FB when Meta breaks `post_video_social_actions` down by type). `comments_shares` stays.
 

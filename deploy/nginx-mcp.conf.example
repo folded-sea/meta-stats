@@ -1,36 +1,58 @@
-# Nginx reverse proxy example for meta-stats MCP server.
-# Replace <YOUR_MCP_SUBDOMAIN> with your chosen subdomain, then run:
-#   sudo certbot --nginx -d <YOUR_MCP_SUBDOMAIN>
+# Nginx site for the meta-stats MCP server, with Nginx on the same host.
+# docs/install.md (section 5) has the copy-paste commands. By hand:
+# 1. Replace mcp.example.com with your MCP host (its DNS A record points at this server).
+# 2. Save as /etc/nginx/sites-available/meta-stats-mcp and link it into sites-enabled.
+# 3. sudo nginx -t && sudo systemctl reload nginx
+# 4. sudo certbot --nginx -d mcp.example.com   (adds HTTPS and the redirect from HTTP)
+#
+# Only the paths the MCP server serves are passed through; everything else gets 404.
+# X-Forwarded-For is set to the real client address (not appended), so a client cannot
+# fake it; the server trusts it from 127.0.0.1 (MCP_TRUSTED_PROXIES), and the login
+# lockout counts failures per real address.
 
 server {
     listen 80;
     listen [::]:80;
-    server_name <YOUR_MCP_SUBDOMAIN>;
+    server_name mcp.example.com;
 
-    location / {
+    location ~ ^/(mcp(/.*)?|authorize|token|register|revoke|login|\.well-known/oauth-authorization-server|\.well-known/oauth-protected-resource/mcp)$ {
         proxy_pass http://127.0.0.1:8787;
         proxy_http_version 1.1;
-        proxy_buffering off;
-        proxy_read_timeout 300s;
+        proxy_set_header Connection "";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # MCP answers can be a long-lived stream (server-sent events): pass it on
+        # as it comes and keep the connection open.
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
     }
 
-    # Optional extra IP restriction layer for Anthropic connector endpoints
-    # (Do NOT restrict /authorize or /login — opened by your own browser):
-    # location ~ ^/(mcp|token|register|\.well-known/) {
+    location / {
+        return 404;
+    }
+
+    # Optional extra layer: let only Anthropic's published IP ranges reach the endpoints
+    # Claude calls. Never restrict /authorize or /login, which your own browser opens.
+    # To use it, put these lines above the location block that passes the MCP paths:
+    #
+    # location ~ ^/(mcp(/.*)?|token|register|\.well-known/oauth-authorization-server|\.well-known/oauth-protected-resource/mcp)$ {
     #     allow 160.79.104.0/21;
     #     allow 153.61.216.0/21;
     #     deny all;
     #     proxy_pass http://127.0.0.1:8787;
     #     proxy_http_version 1.1;
-    #     proxy_buffering off;
-    #     proxy_read_timeout 300s;
+    #     proxy_set_header Connection "";
     #     proxy_set_header Host $host;
     #     proxy_set_header X-Real-IP $remote_addr;
     #     proxy_set_header X-Forwarded-For $remote_addr;
     #     proxy_set_header X-Forwarded-Proto $scheme;
+    #     proxy_buffering off;
+    #     proxy_cache off;
+    #     proxy_read_timeout 3600s;
+    #     proxy_send_timeout 3600s;
     # }
 }
