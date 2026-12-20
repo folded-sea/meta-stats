@@ -22,6 +22,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Changed
 
+- The repository moved to `folded-sea/meta-stats`. Clone commands, the project homepage and the security advisory links use the new address; the old `lishuai9584/meta-stats` address redirects. Existing installs keep updating; optionally run `sudo -u metastats git -C /opt/meta-stats remote set-url origin https://github.com/folded-sea/meta-stats.git` once.
+- The READMEs name the maintainer.
 - The MCP server is documented behind Nginx only: `deploy/nginx-mcp.conf.example` now passes only the MCP paths (everything else 404), streams answers without buffering, keeps long-lived connections open and sets `X-Forwarded-For` to the real client address; `docs/install.md` has copy-paste commands for Nginx + certbot. The Caddy examples are removed.
 - Facebook `plays` is now total plays including replays (`fb_reels_total_plays`), the figure Business Suite shows as Views, so it matches Meta's numbers and Instagram's `plays` (`views`). `plays_delta_1d` follows it. First plays without replays (`blue_reels_play_count`) move to a new `initial_plays` column in the CSV and the MCP tools. `plays_incl_replays` stays, now equal to `plays` for Facebook. Stored snapshots are unchanged, so older dates show the new meaning too.
 - New CSV and MCP fields, all from metrics the collector already stores, so no extra API requests: `reach` (IG), `total_watch_sec` (FB and IG), `retention_end` (FB, last point of the retention curve), `interactions` (IG `total_interactions`; FB reactions + comments + shares, the way Business Suite counts them), and `comments` and `shares` on their own (IG; FB when Meta breaks `post_video_social_actions` down by type). `comments_shares` stays.
