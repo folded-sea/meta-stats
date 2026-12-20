@@ -20,3 +20,6 @@ utm_map.csv
 .check/
 *.egg-info/
 build/
+
+# Downloaded Python wheels
+*.whl
