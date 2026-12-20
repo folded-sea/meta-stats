@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for the report. **Remove tokens, app secrets and anything else private** before you paste logs or config.
-        Security problems go through [private vulnerability reporting](https://github.com/lishuai9584/meta-stats/security/advisories/new), not here.
+        Security problems go through [private vulnerability reporting](https://github.com/folded-sea/meta-stats/security/advisories/new), not here.
   - type: textarea
     id: what
     attributes:

@@ -15,7 +15,7 @@ The script installs `python3.X-venv`, `cron` and `ca-certificates` itself when t
 ## 2. Install
 
 ```bash
-sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+sudo git clone https://github.com/folded-sea/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 

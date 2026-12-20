@@ -2,7 +2,7 @@
 # meta-stats installer for Debian / Ubuntu.
 #
 # Usage:
-#   sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+#   sudo git clone https://github.com/folded-sea/meta-stats /opt/meta-stats
 #   sudo bash /opt/meta-stats/deploy/install.sh              # collector only
 #   sudo bash /opt/meta-stats/deploy/install.sh --with-mcp   # also the read-only MCP server
 #

@@ -15,7 +15,7 @@
 ## 2. 安装
 
 ```bash
-sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+sudo git clone https://github.com/folded-sea/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 

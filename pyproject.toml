@@ -36,7 +36,7 @@ meta-stats = "meta_stats.__main__:main"
 meta-stats-mcp = "meta_stats.mcp.__main__:main"
 
 [project.urls]
-Homepage = "https://github.com/lishuai9584/meta-stats"
+Homepage = "https://github.com/folded-sea/meta-stats"
 
 [tool.setuptools.packages.find]
 include = ["meta_stats*"]
