@@ -117,7 +117,7 @@ sudo bash /opt/meta-stats/deploy/mcp-docker-caddy.sh mcp.example.com
 
 运行前要做好两件事：上面 `MCP_PASSWORD_HASH` 已填进 `/etc/meta-stats-mcp/config.env`；域名的 A 记录已指向这台服务器（Cloudflare 的话是灰色云）。
 
-它会自动：找到 Caddy 容器和它的 Docker 网络；让 MCP 服务监听这个网络的网关地址（Caddy 在容器里访问不到宿主机的 127.0.0.1；网关地址只在这台服务器上，端口不会暴露到公网），并把 `MCP_DOMAIN`、`MCP_HOST`、`MCP_TRUSTED_PROXIES` 写进配置；ufw 开着就只放行这个网段；生成 Caddy 站点文件（只放行 MCP 的路径，其余返回 404）；先校验再重新加载 Caddy，校验不过就撤回，你的其他站点不受影响；最后从外部检查 `https://<域名>/mcp` 是否返回 401。结尾会用中文告诉你还有没有必须做的事。
+它会自动：找到 Caddy 容器和它的 Docker 网络；让 MCP 服务监听这个网络的网关地址（Caddy 在容器里访问不到宿主机的 127.0.0.1；网关地址只在这台服务器上，端口不会暴露到公网），并把 `MCP_DOMAIN`、`MCP_HOST`、`MCP_TRUSTED_PROXIES` 写进配置；ufw 开着就只放行这个网段；生成 Caddy 站点文件（只放行 MCP 的路径，其余返回 404）；先校验再重新加载 Caddy，校验不过就撤回，你的其他站点不受影响；最后从外部检查 `https://<域名>/mcp` 是否返回 401。结尾会告诉你还有没有必须做的事（语言同上，`META_STATS_LANG=zh` 时为中文）。
 
 这个脚本要求 Caddy 容器把站点目录挂载在 `/srv/sites`，并且 Caddyfile 读入 `/srv/sites/*.caddy`。不是这样的话，它什么也不改，会生成站点配置并告诉你贴到哪里、再运行哪条命令。
 
@@ -144,7 +144,7 @@ sudo bash /opt/meta-stats/deploy/update.sh
 1. 拉取最新代码（服务器上有人改过仓库里的文件时，会停下并告诉你怎么处理，不会覆盖）；
 2. 重新安装。已经装过 MCP 服务的会自动带上 `--with-mcp`，不用自己加；配置、数据和定时任务都保留；
 3. 健康检查：命令能否启动、Meta 令牌是否有效、定时任务在不在、数据库最近写入时间；装了 MCP 的再查服务是否在运行、本机接口是否返回 401（要求登录，正常）；
-4. 最后用中文列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。
+4. 最后列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。默认输出英文；想看中文，在 `/etc/meta-stats/config.env` 里加一行 `META_STATS_LANG=zh`（只需加一次）。
 
 **可选**（每一项都可以跳过）：
 

@@ -117,7 +117,7 @@ sudo bash /opt/meta-stats/deploy/mcp-docker-caddy.sh mcp.example.com
 
 Before it: `MCP_PASSWORD_HASH` is filled in `/etc/meta-stats-mcp/config.env` (see above), and the host's A record points to this server (grey cloud on Cloudflare).
 
-It finds the Caddy container and its Docker network; makes the MCP server listen on that network's gateway (Caddy in a container cannot reach the host's 127.0.0.1; the gateway exists only on this server, so the port stays off the internet) and writes `MCP_DOMAIN`, `MCP_HOST` and `MCP_TRUSTED_PROXIES`; when ufw is active, allows only that subnet; writes the Caddy site (only the MCP paths, everything else 404); validates and then reloads Caddy, rolling the site back if validation fails so your other sites are untouched; and checks that `https://<host>/mcp` answers 401. It ends by saying, in Chinese, whether anything is left to do.
+It finds the Caddy container and its Docker network; makes the MCP server listen on that network's gateway (Caddy in a container cannot reach the host's 127.0.0.1; the gateway exists only on this server, so the port stays off the internet) and writes `MCP_DOMAIN`, `MCP_HOST` and `MCP_TRUSTED_PROXIES`; when ufw is active, allows only that subnet; writes the Caddy site (only the MCP paths, everything else 404); validates and then reloads Caddy, rolling the site back if validation fails so your other sites are untouched; and checks that `https://<host>/mcp` answers 401. It ends by saying whether anything is left to do.
 
 It expects the Caddy container to mount its sites folder at `/srv/sites` with the Caddyfile importing `/srv/sites/*.caddy`. Otherwise it changes nothing, writes the site config and tells you where to paste it and what to run.
 
@@ -144,7 +144,7 @@ sudo bash /opt/meta-stats/deploy/update.sh
 1. pulls the latest code (if someone changed tracked files on the server, it stops and says what to do instead of overwriting them);
 2. reinstalls, adding `--with-mcp` by itself when the MCP server is already installed, and keeps your config, data and cron job;
 3. runs a health check: the command starts, the Meta token is valid, the cron job is there, when the database was last written; with MCP, whether the service is running and its local endpoint answers 401 (sign-in required, which is correct);
-4. prints, in Chinese, what is OK, what you must do, and what is optional. If "必须做" (must do) says "无" (none), you are done.
+4. prints what is OK, what you must do, and what is optional. If "Must do" says "Nothing", you are done. For Chinese output, add `META_STATS_LANG=zh` to `/etc/meta-stats/config.env`.
 
 **Optional** (each can be skipped):
 
