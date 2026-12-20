@@ -51,7 +51,7 @@ done
 
 # ---------------------------------------------------------------- 2. shellcheck
 banner "shellcheck"
-SCRIPTS=(deploy/install.sh deploy/update.sh tests/install_smoke.sh scripts/check.sh)
+SCRIPTS=(deploy/install.sh deploy/update.sh deploy/mcp-docker-caddy.sh tests/install_smoke.sh scripts/check.sh)
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "${SCRIPTS[@]}"
   record "shellcheck ($(shellcheck --version | sed -n 's/^version: //p'))" $?
