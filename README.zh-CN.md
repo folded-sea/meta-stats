@@ -118,7 +118,7 @@ scripts/check.sh
 
 ## 作者
 
-由 Miles Li 维护（X：LeoZaiye）。
+由 Miles Li 维护（X：[@LeoZaiye](https://x.com/LeoZaiye)）。
 
 ## 许可证
 

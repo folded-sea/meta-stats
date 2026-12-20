@@ -118,7 +118,7 @@ Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and
 
 ## Author
 
-Maintained by Miles Li (X: LeoZaiye).
+Maintained by Miles Li (X: [@LeoZaiye](https://x.com/LeoZaiye)).
 
 ## License
 
