@@ -31,7 +31,7 @@ Today it covers Reels. Other post types are not collected yet.
 ## Quick start
 
 ```bash
-sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+sudo git clone https://github.com/folded-sea/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 
@@ -115,6 +115,10 @@ It runs ruff and pytest (with Python 3.10 and 3.12 when both are installed, else
 ## Contributing
 
 Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Author
+
+Maintained by Miles Li (X: LeoZaiye).
 
 ## License
 

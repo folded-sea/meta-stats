@@ -31,7 +31,7 @@
 ## 快速开始
 
 ```bash
-sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
+sudo git clone https://github.com/folded-sea/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 
@@ -115,6 +115,10 @@ scripts/check.sh
 ## 参与贡献
 
 欢迎提 issue 和 PR：见 [CONTRIBUTING.md](CONTRIBUTING.md) 和[行为准则](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+
+## 作者
+
+由 Miles Li 维护（X：LeoZaiye）。
 
 ## 许可证
 

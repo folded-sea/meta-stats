@@ -13,7 +13,7 @@ Thanks for helping. meta-stats is small on purpose: one collector, SQLite, a CSV
 ## Development setup
 
 ```bash
-git clone https://github.com/lishuai9584/meta-stats
+git clone https://github.com/folded-sea/meta-stats
 cd meta-stats
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
