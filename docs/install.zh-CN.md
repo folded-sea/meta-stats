@@ -126,13 +126,33 @@ sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/meta-stats-mcp revoke-all
 
 刷新令牌严格轮换，没有宽限期：刷新时断网的话，重新登录一次即可。对公网开放前请先看 [SECURITY.md](../SECURITY.md)。
 
-## 6. 升级
+## 6. 更新（以后每次都只跑这一条）
 
 ```bash
-sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/install.sh
+sudo bash /opt/meta-stats/deploy/update.sh
 ```
 
-用了 MCP 服务的话，第二条命令加 `--with-mcp`。脚本会重新安装包，保留你的配置、数据和定时任务设置。
+**必须**：只有上面这一条。它会依次：
+
+1. 拉取最新代码（服务器上有人改过仓库里的文件时，会停下并告诉你怎么处理，不会覆盖）；
+2. 重新安装。已经装过 MCP 服务的会自动带上 `--with-mcp`，不用自己加；配置、数据和定时任务都保留；
+3. 健康检查：命令能否启动、Meta 令牌是否有效、定时任务在不在、数据库最近写入时间；装了 MCP 的再查服务是否在运行、本机接口是否返回 401（要求登录，正常）；
+4. 最后用中文列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。
+
+**可选**（每一项都可以跳过）：
+
+| 命令 | 做什么 | 什么时候可以跳过 |
+| --- | --- | --- |
+| `sudo -u metastats /opt/meta-stats/.venv/bin/meta-stats --once` | 现在就采集一次，马上刷新数据库和 CSV | 不急着看今天的数字就跳过：定时任务每天 UTC 15:00（太平洋时间 7:00）自动采集 |
+| `sudo bash /opt/meta-stats/deploy/update.sh --with-mcp` | 第一次加装 MCP 服务 | 已经装过 MCP，或者不用 MCP |
+
+如果提示 `deploy/update.sh: No such file or directory`，说明服务器上的代码比这个脚本还旧。只需这一次，改用：
+
+```bash
+sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/update.sh
+```
+
+安装脚本的详细输出在 `/var/log/meta-stats/update-install.log`，出错时脚本会把最后 40 行直接显示出来。
 
 ## 7. 卸载
 

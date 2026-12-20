@@ -35,7 +35,9 @@ sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 
-然后用 `sudoedit /etc/meta-stats/config.env` 填好配置，再运行一次脚本验证令牌。完整说明（包括 MCP 服务、升级、卸载和备份）见 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
+然后用 `sudoedit /etc/meta-stats/config.env` 填好配置，再运行一次脚本验证令牌。完整说明（包括 MCP 服务、更新、卸载和备份）见 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
+
+以后更新只需一条命令：`sudo bash /opt/meta-stats/deploy/update.sh`。它会拉代码、重新安装、做健康检查，最后用中文告诉你还有没有必须做的事（见 [第 6 节](docs/install.zh-CN.md#6-更新以后每次都只跑这一条)）。
 
 真实的凭据只放在服务器上的 `/etc/meta-stats/config.env`，不要提交进仓库。
 

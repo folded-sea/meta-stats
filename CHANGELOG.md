@@ -6,6 +6,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ### Added
 
+- `deploy/update.sh`: updating is one command, `sudo bash /opt/meta-stats/deploy/update.sh`. It pulls (refusing to overwrite local changes), reinstalls with `--with-mcp` when the MCP server is already installed, runs a health check (command, token, cron job, database time, MCP service and local endpoint) and prints in Chinese what is OK, what must be done and what is optional. The install docs' update section is rewritten around it.
 - `MCP_TRUSTED_PROXIES` (IPs or CIDRs, default `127.0.0.1`): the reverse proxies whose `X-Forwarded-For` the MCP server trusts, so the login lockout sees real client addresses behind a proxy that is not on loopback. `*` is refused. A CIDR with host bits set (`172.18.0.1/16`) is normalized to its network (`172.18.0.0/16`), because uvicorn would otherwise treat it as a literal and trust nothing.
 - Docs and `deploy/meta-stats-mcp.caddy.example` for running the MCP server behind Caddy in a Docker container: listen on the Docker network gateway, trust its subnet, pass only the MCP paths.
 - The MCP systemd unit starts after `docker.service` when Docker is installed.

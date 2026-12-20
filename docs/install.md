@@ -126,13 +126,33 @@ sudo -u mcpstats /opt/meta-stats/.venv-mcp/bin/meta-stats-mcp revoke-all
 
 Refresh tokens rotate strictly, with no grace period: if the network drops during a refresh, sign in again. See [SECURITY.md](../SECURITY.md) before you expose the server to the internet.
 
-## 6. Upgrade
+## 6. Update (the only command you need each time)
 
 ```bash
-sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/install.sh
+sudo bash /opt/meta-stats/deploy/update.sh
 ```
 
-Add `--with-mcp` to the second command if you use the MCP server. The script reinstalls the package and keeps your config, data and cron settings.
+**Required**: just this one command. It:
+
+1. pulls the latest code (if someone changed tracked files on the server, it stops and says what to do instead of overwriting them);
+2. reinstalls, adding `--with-mcp` by itself when the MCP server is already installed, and keeps your config, data and cron job;
+3. runs a health check: the command starts, the Meta token is valid, the cron job is there, when the database was last written; with MCP, whether the service is running and its local endpoint answers 401 (sign-in required, which is correct);
+4. prints, in Chinese, what is OK, what you must do, and what is optional. If "必须做" (must do) says "无" (none), you are done.
+
+**Optional** (each can be skipped):
+
+| Command | What it does | Skip it when |
+| --- | --- | --- |
+| `sudo -u metastats /opt/meta-stats/.venv/bin/meta-stats --once` | Collects now and refreshes the database and CSV | You can wait: cron collects daily at 15:00 UTC (07:00 Pacific) |
+| `sudo bash /opt/meta-stats/deploy/update.sh --with-mcp` | Adds the MCP server for the first time | MCP is already installed, or you don't use it |
+
+If you get `deploy/update.sh: No such file or directory`, the code on the server predates this script. Just this once, run:
+
+```bash
+sudo -u metastats git -C /opt/meta-stats pull && sudo bash /opt/meta-stats/deploy/update.sh
+```
+
+The installer's full output goes to `/var/log/meta-stats/update-install.log`; on failure the script shows its last 40 lines.
 
 ## 7. Uninstall
 

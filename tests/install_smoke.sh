@@ -104,6 +104,55 @@ else
   echo "  SKIP  service enable (no systemd in this container)"
 fi
 
+echo "== ${IMAGE}: update.sh"
+if apt-get install -y -qq git >/dev/null 2>&1; then
+  # A local "origin" owned by metastats (git refuses repos owned by someone else).
+  ORIGIN=/srv/meta-stats-origin
+  mkdir -p "${ORIGIN}"
+  tar -C "${ORIGIN}" -xf /repo.tar
+  chown -R metastats:metastats "${ORIGIN}"
+  g() { runuser -u metastats -- git -c user.name=smoke -c user.email=smoke@example.invalid "$@"; }
+  g -C "${ORIGIN}" init -q -b main
+  g -C "${ORIGIN}" add -A
+  g -C "${ORIGIN}" commit -qm base
+  g -C /opt/meta-stats init -q -b main
+  g -C /opt/meta-stats remote add origin "${ORIGIN}"
+  g -C /opt/meta-stats fetch -q origin
+  g -C /opt/meta-stats reset -q --hard origin/main
+  g -C /opt/meta-stats branch -q -u origin/main
+  echo smoke > "${ORIGIN}/SMOKE_NEW_FILE"
+  chown metastats:metastats "${ORIGIN}/SMOKE_NEW_FILE"
+  g -C "${ORIGIN}" add -A
+  g -C "${ORIGIN}" commit -qm "smoke: new commit"
+
+  set +e
+  bash /opt/meta-stats/deploy/update.sh > /tmp/update1.log 2>&1
+  RC5=$?
+  bash /opt/meta-stats/deploy/update.sh > /tmp/update2.log 2>&1
+  RC6=$?
+  echo local-edit >> /opt/meta-stats/README.md
+  bash /opt/meta-stats/deploy/update.sh > /tmp/update3.log 2>&1
+  RC7=$?
+  set -e
+  g -C /opt/meta-stats checkout -q -- README.md
+  sed 's/^/   | /' /tmp/update1.log
+  check "u. update.sh exits 0" test "${RC5}" -eq 0
+  check "u. update.sh pulled the new commit" test "$(g -C /opt/meta-stats rev-parse HEAD)" = "$(g -C "${ORIGIN}" rev-parse HEAD)"
+  check "u. new commit listed" grep -q 'smoke: new commit' /tmp/update1.log
+  check "u. MCP detected without --with-mcp" grep -q '自动带上 --with-mcp' /tmp/update1.log
+  check "u. empty config listed as must-do" grep -q '填写 Meta 配置' /tmp/update1.log
+  check "u. unconfigured MCP listed as must-do" grep -q 'MCP 服务装好了但还没配置' /tmp/update1.log
+  check "u. summary printed" grep -q '更新完成' /tmp/update1.log
+  CRON="$(crontab -l -u metastats 2>/dev/null || true)"
+  check "u. still exactly one cron block" test "$(grep -c '^# BEGIN meta-stats' <<<"${CRON}")" -eq 1
+  check "u. second run exits 0" test "${RC6}" -eq 0
+  check "u. second run: already up to date" grep -q '代码已是最新' /tmp/update2.log
+  check "u. local edit: refuses (non-zero)" test "${RC7}" -ne 0
+  check "u. local edit: explains" grep -q '有人改过' /tmp/update3.log
+else
+  fail "u. could not install git for the update.sh test"
+fi
+
 set +e
 META_STATS_USER=root bash /opt/meta-stats/deploy/install.sh > /tmp/root.log 2>&1
 RC4=$?

@@ -35,7 +35,9 @@ sudo git clone https://github.com/lishuai9584/meta-stats /opt/meta-stats
 sudo bash /opt/meta-stats/deploy/install.sh
 ```
 
-Then fill in `sudoedit /etc/meta-stats/config.env` and run the script again to check the token. The full guide, including the MCP server, upgrade, uninstall and backup, is [docs/install.md](docs/install.md).
+Then fill in `sudoedit /etc/meta-stats/config.env` and run the script again to check the token. The full guide, including the MCP server, updates, uninstall and backup, is [docs/install.md](docs/install.md).
+
+To update later, run one command: `sudo bash /opt/meta-stats/deploy/update.sh`. It pulls, reinstalls, runs a health check and tells you whether anything is left to do ([section 6](docs/install.md#6-update-the-only-command-you-need-each-time)).
 
 Keep real credentials only in `/etc/meta-stats/config.env` on the server. Never commit them.
 
