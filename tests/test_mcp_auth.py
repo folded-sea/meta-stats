@@ -99,6 +99,7 @@ def _complete_authorize_and_login(
     )
     assert login_get.status_code == 200
     assert "claude.ai 要读取你的 meta-stats 数据" in login_get.text
+    assert "claude.ai wants to read your meta-stats data" in login_get.text
     m = re.search(r'name="csrf_token" value="([^"]+)"', login_get.text)
     assert m is not None
     csrf = m.group(1)

@@ -53,6 +53,7 @@ All settings live in `/etc/meta-stats/config.env` (see [config.env.example](conf
 | `FB_PAGE_ID` | Facebook Page ID |
 | `IG_USER_ID` | Instagram account ID; leave empty to read it from the Page |
 | `UTM_MAP_PATH` | Optional: path to `utm_map.csv` (default `/etc/meta-stats/utm_map.csv`) |
+| `META_STATS_LANG` | Optional: `zh` for Chinese output from `deploy/update.sh` (default English) |
 | `UMAMI_URL`, `UMAMI_API_KEY`, `UMAMI_WEBSITE_IDS` | Optional: see [Optional integrations](#optional-integrations) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO`, `REPORT_EMAIL` | Optional: see [Optional integrations](#optional-integrations) |
 
@@ -103,13 +104,17 @@ python -m pytest
 
 Tests use recorded fixtures and make no network calls.
 
-Before you open or update a pull request, run every check with one command and paste its **full output** into the PR description (the project has no CI):
+Before you open or update a pull request, run every check with one command and paste its **full output** into the PR description. GitHub Actions runs the same checks on every pull request:
 
 ```bash
 scripts/check.sh
 ```
 
 It runs ruff and pytest (with Python 3.10 and 3.12 when both are installed, else your default `python3`), shellcheck, and the install smoke test (`tests/install_smoke.sh`) in `debian:12` and `ubuntu:24.04` containers. Any failure exits non-zero. Without Docker the smoke test does not run, which counts as a failure.
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

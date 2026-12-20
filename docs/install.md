@@ -83,11 +83,26 @@ sudo systemctl start meta-stats-mcp
 sudo ss -ltnp | grep 8787                   # should listen on 127.0.0.1:8787 only
 ```
 
-Put it behind HTTPS (check first which program owns ports 80/443: `sudo ss -ltnp | grep -E ':80|:443'`):
+Put it behind HTTPS with Nginx and a free Let's Encrypt certificate. Before you start: the MCP host's DNS A record points to this server (grey cloud on Cloudflare, see below), and ports 80 and 443 are free or already Nginx's (`sudo ss -ltnp | grep -E ':80|:443'`).
 
-- nginx + certbot: start from `deploy/nginx-mcp.conf.example`, then `sudo certbot --nginx -d <YOUR_MCP_HOST>`.
-- Caddy: start from `deploy/Caddyfile.example`; Caddy issues and renews certificates itself.
-- Caddy in a Docker container: see [Behind Caddy in a Docker container](#behind-caddy-in-a-docker-container) below.
+**Required**: set your host once, then run the commands in order:
+
+```bash
+MCP_HOST=mcp.example.com    # your MCP host name, no https://
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+sed "s/mcp\.example\.com/${MCP_HOST}/g" /opt/meta-stats/deploy/nginx-mcp.conf.example | sudo tee /etc/nginx/sites-available/meta-stats-mcp >/dev/null
+sudo ln -sf /etc/nginx/sites-available/meta-stats-mcp /etc/nginx/sites-enabled/meta-stats-mcp
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d "${MCP_HOST}"
+```
+
+What they do: install Nginx and certbot (skip packages you already have); write the site with your host name, passing only the MCP paths (everything else gets 404) and streaming MCP answers without buffering; enable it, check the config and reload Nginx; then get the certificate and switch the site to HTTPS. certbot renews it by itself.
+
+**Optional**: only if ufw is active (`sudo ufw status`), open ports 80 and 443: `sudo ufw allow 'Nginx Full'`.
+
+The MCP server keeps listening on `127.0.0.1:8787` and trusts the client address Nginx sends from there (the default `MCP_TRUSTED_PROXIES=127.0.0.1`), so the login lockout sees real visitors. Nothing to change in `/etc/meta-stats-mcp/config.env`.
+
+**Optional**: if Nginx runs in a Docker container, it cannot reach the host's 127.0.0.1. Set `MCP_HOST` in `/etc/meta-stats-mcp/config.env` to the Docker network's gateway and `MCP_TRUSTED_PROXIES` to its subnet (see `config.mcp.env.example`), point `proxy_pass` at that gateway, and run `sudo systemctl restart meta-stats-mcp`.
 
 Check it from outside:
 
@@ -103,25 +118,9 @@ Add it in Claude: **Customize → Connectors → Add custom connector**, URL `ht
 
 **Required**: make the MCP host **DNS only** (grey cloud). In the Cloudflare dashboard: your domain → **DNS** → **Records** → the MCP host's A record → **Edit** → switch **Proxy status** from the orange cloud to the grey one (**DNS only**) → **Save**.
 
-Caddy can then issue its own certificate and see real client addresses, which the login lockout relies on. Skip this if your DNS is not on Cloudflare.
+certbot can then get the certificate and Nginx sees real client addresses, which the login lockout relies on. Skip this if your DNS is not on Cloudflare.
 
 If you must proxy it (orange cloud): set SSL/TLS to **Full (strict)**, and every visitor then shows up with a Cloudflare address, so the login lockout treats everyone as one client. Not recommended.
-
-### Behind Caddy in a Docker container
-
-**Required**: just this one command (replace `mcp.example.com` with your MCP host):
-
-```bash
-sudo bash /opt/meta-stats/deploy/mcp-docker-caddy.sh mcp.example.com
-```
-
-Before it: `MCP_PASSWORD_HASH` is filled in `/etc/meta-stats-mcp/config.env` (see above), and the host's A record points to this server (grey cloud on Cloudflare).
-
-It finds the Caddy container and its Docker network; makes the MCP server listen on that network's gateway (Caddy in a container cannot reach the host's 127.0.0.1; the gateway exists only on this server, so the port stays off the internet) and writes `MCP_DOMAIN`, `MCP_HOST` and `MCP_TRUSTED_PROXIES`; when ufw is active, allows only that subnet; writes the Caddy site (only the MCP paths, everything else 404); validates and then reloads Caddy, rolling the site back if validation fails so your other sites are untouched; and checks that `https://<host>/mcp` answers 401. It ends by saying, in Chinese, whether anything is left to do.
-
-It expects the Caddy container to mount its sites folder at `/srv/sites` with the Caddyfile importing `/srv/sites/*.caddy`. Otherwise it changes nothing, writes the site config and tells you where to paste it and what to run.
-
-**Optional**: after a `docker compose down` of Caddy's stack the gateway can change; run the same command again.
 
 ### Sign out every client
 
@@ -144,7 +143,7 @@ sudo bash /opt/meta-stats/deploy/update.sh
 1. pulls the latest code (if someone changed tracked files on the server, it stops and says what to do instead of overwriting them);
 2. reinstalls, adding `--with-mcp` by itself when the MCP server is already installed, and keeps your config, data and cron job;
 3. runs a health check: the command starts, the Meta token is valid, the cron job is there, when the database was last written; with MCP, whether the service is running and its local endpoint answers 401 (sign-in required, which is correct);
-4. prints, in Chinese, what is OK, what you must do, and what is optional. If "必须做" (must do) says "无" (none), you are done.
+4. prints what is OK, what you must do, and what is optional. If "Must do" says "Nothing", you are done. For Chinese output, add `META_STATS_LANG=zh` to `/etc/meta-stats/config.env`.
 
 **Optional** (each can be skipped):
 

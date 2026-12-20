@@ -37,7 +37,7 @@ sudo bash /opt/meta-stats/deploy/install.sh
 
 然后用 `sudoedit /etc/meta-stats/config.env` 填好配置，再运行一次脚本验证令牌。完整说明（包括 MCP 服务、更新、卸载和备份）见 [docs/install.zh-CN.md](docs/install.zh-CN.md)。
 
-以后更新只需一条命令：`sudo bash /opt/meta-stats/deploy/update.sh`。它会拉代码、重新安装、做健康检查，最后用中文告诉你还有没有必须做的事（见 [第 6 节](docs/install.zh-CN.md#6-更新以后每次都只跑这一条)）。
+以后更新只需一条命令：`sudo bash /opt/meta-stats/deploy/update.sh`。它会拉代码、重新安装、做健康检查，最后告诉你还有没有必须做的事（默认英文，在 `config.env` 里加 `META_STATS_LANG=zh` 改为中文）（见 [第 6 节](docs/install.zh-CN.md#6-更新以后每次都只跑这一条)）。
 
 真实的凭据只放在服务器上的 `/etc/meta-stats/config.env`，不要提交进仓库。
 
@@ -53,6 +53,7 @@ sudo bash /opt/meta-stats/deploy/install.sh
 | `FB_PAGE_ID` | Facebook 主页 ID |
 | `IG_USER_ID` | Instagram 账号 ID；留空时从主页自动读取 |
 | `UTM_MAP_PATH` | 可选：`utm_map.csv` 的路径（默认 `/etc/meta-stats/utm_map.csv`） |
+| `META_STATS_LANG` | 可选：填 `zh` 时 `deploy/update.sh` 输出中文（默认英文） |
 | `UMAMI_URL`、`UMAMI_API_KEY`、`UMAMI_WEBSITE_IDS` | 可选：见[可选集成](#可选集成) |
 | `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`、`MAIL_TO`、`REPORT_EMAIL` | 可选：见[可选集成](#可选集成) |
 
@@ -103,13 +104,17 @@ python -m pytest
 
 测试使用录好的样例数据，不会发起网络请求。
 
-提交或更新 PR 前，用一条命令跑完全部检查，并把**完整输出**贴进 PR 说明（本项目不用 CI）：
+提交或更新 PR 前，用一条命令跑完全部检查，并把**完整输出**贴进 PR 说明。GitHub Actions 会在每个 PR 上跑同样的检查：
 
 ```bash
 scripts/check.sh
 ```
 
 它会运行 ruff 和 pytest（本机同时有 Python 3.10 和 3.12 就两个都跑，否则用默认的 `python3`）、shellcheck，以及在 `debian:12` 和 `ubuntu:24.04` 容器里的安装冒烟测试（`tests/install_smoke.sh`）。任一步失败都以非 0 退出。没有 Docker 时冒烟测试不会运行，按失败计。
+
+## 参与贡献
+
+欢迎提 issue 和 PR：见 [CONTRIBUTING.md](CONTRIBUTING.md) 和[行为准则](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## 许可证
 

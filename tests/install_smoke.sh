@@ -128,8 +128,12 @@ if apt-get install -y -qq git >/dev/null 2>&1; then
   set +e
   bash /opt/meta-stats/deploy/update.sh > /tmp/update1.log 2>&1
   RC5=$?
+  # Chinese output when config.env asks for it.
+  cp -p /etc/meta-stats/config.env /tmp/config.env.bak
+  echo 'META_STATS_LANG=zh' >> /etc/meta-stats/config.env
   bash /opt/meta-stats/deploy/update.sh > /tmp/update2.log 2>&1
   RC6=$?
+  cp -p /tmp/config.env.bak /etc/meta-stats/config.env
   echo local-edit >> /opt/meta-stats/README.md
   bash /opt/meta-stats/deploy/update.sh > /tmp/update3.log 2>&1
   RC7=$?
@@ -139,16 +143,18 @@ if apt-get install -y -qq git >/dev/null 2>&1; then
   check "u. update.sh exits 0" test "${RC5}" -eq 0
   check "u. update.sh pulled the new commit" test "$(g -C /opt/meta-stats rev-parse HEAD)" = "$(g -C "${ORIGIN}" rev-parse HEAD)"
   check "u. new commit listed" grep -q 'smoke: new commit' /tmp/update1.log
-  check "u. MCP detected without --with-mcp" grep -q '自动带上 --with-mcp' /tmp/update1.log
-  check "u. empty config listed as must-do" grep -q '填写 Meta 配置' /tmp/update1.log
-  check "u. unconfigured MCP listed as must-do" grep -q 'MCP 服务装好了但还没配置' /tmp/update1.log
-  check "u. summary printed" grep -q '更新完成' /tmp/update1.log
+  check "u. MCP detected without --with-mcp" grep -q 'adding --with-mcp automatically' /tmp/update1.log
+  check "u. empty config listed as must-do" grep -q 'Fill in the Meta settings' /tmp/update1.log
+  check "u. unconfigured MCP listed as must-do" grep -q 'MCP server is installed but not configured' /tmp/update1.log
+  check "u. summary printed" grep -q 'Update finished' /tmp/update1.log
+  check "u. English by default" quiet sh -c '! grep -qP "[\x{4e00}-\x{9fff}]" /tmp/update1.log' 
   CRON="$(crontab -l -u metastats 2>/dev/null || true)"
   check "u. still exactly one cron block" test "$(grep -c '^# BEGIN meta-stats' <<<"${CRON}")" -eq 1
   check "u. second run exits 0" test "${RC6}" -eq 0
-  check "u. second run: already up to date" grep -q '代码已是最新' /tmp/update2.log
+  check "u. second run: already up to date, in Chinese (META_STATS_LANG=zh)" grep -q '代码已是最新' /tmp/update2.log
+  check "u. Chinese summary" grep -q '更新完成' /tmp/update2.log
   check "u. local edit: refuses (non-zero)" test "${RC7}" -ne 0
-  check "u. local edit: explains" grep -q '有人改过' /tmp/update3.log
+  check "u. local edit: explains" grep -q 'were changed in' /tmp/update3.log
 else
   fail "u. could not install git for the update.sh test"
 fi

@@ -9,8 +9,8 @@ from typing import Any
 # share of plays still watching at k/40 of the Reel's length (key 0 = start, key 40 =
 # end). Meta returns only the keys up to where viewers dropped off, so a short-watched
 # Reel has far fewer than 41 points. Checked against Business Suite's retention chart:
-# its time labels match k * length / 40 (v11b, 10.2 s: point 10 at 0:03 reads 20%;
-# Pinload, 12 s: point 10 at 0:03 reads 50.8%).
+# its time labels match k * length / 40 (a 10.2 s Reel: point 10 at 0:03 reads 20%;
+# a 12 s Reel: point 10 at 0:03 reads 50.8%).
 RETENTION_INTERVALS = 40
 
 

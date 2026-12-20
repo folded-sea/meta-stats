@@ -17,7 +17,7 @@ Supported version: the latest release on `main`.
 
 If you expose the read-only MCP server so Claude can reach it:
 
-- **HTTPS only, through a reverse proxy.** The server listens on `127.0.0.1:8787`; put nginx + certbot or Caddy in front of it (examples in `deploy/`). Never publish port 8787 directly.
+- **HTTPS only, through a reverse proxy.** The server listens on `127.0.0.1:8787`; put Nginx + certbot in front of it (`deploy/nginx-mcp.conf.example`, steps in `docs/install.md`). Never publish port 8787 directly.
 - **Turn on TOTP.** Set `MCP_TOTP_SECRET` in `/etc/meta-stats-mcp/config.env` so sign-in needs your password and a one-time code. Use a password of at least 12 characters (`meta-stats-mcp hash-password` enforces this).
 - **Sign in only from a flow you started.** Type your password on the login page only right after you pressed **Connect** in Claude yourself, never on a link someone sent you.
 - **Revoke when in doubt.** To sign out every client and invalidate all issued tokens at once:

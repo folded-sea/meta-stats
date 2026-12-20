@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Remove tokens, app secrets and anything else private** before you paste logs or config.
+        Security problems go through [private vulnerability reporting](https://github.com/lishuai9584/meta-stats/security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. sudo -u metastats /opt/meta-stats/.venv/bin/meta-stats --once
+        2. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: From /var/log/meta-stats/run.log or the command output. Tokens are masked by meta-stats, but check anyway.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: "git -C /opt/meta-stats rev-parse --short HEAD"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python
+      placeholder: Ubuntu 24.04, Python 3.12
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Facebook collector
+        - Instagram collector
+        - CSV report
+        - Email
+        - Umami integration
+        - MCP server
+        - install.sh / update.sh
+        - Docs
+        - Other

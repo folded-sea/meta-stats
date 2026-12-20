@@ -83,11 +83,26 @@ sudo systemctl start meta-stats-mcp
 sudo ss -ltnp | grep 8787                   # 应只监听 127.0.0.1:8787
 ```
 
-用 HTTPS 反向代理对外（先确认 80/443 端口被谁占用：`sudo ss -ltnp | grep -E ':80|:443'`）：
+用 Nginx 加免费的 Let's Encrypt 证书对外提供 HTTPS。开始前确认两件事：MCP 域名的 A 记录已指向这台服务器（Cloudflare 的话用灰色云，见下文）；80 和 443 端口空着或本来就是 Nginx 在用（`sudo ss -ltnp | grep -E ':80|:443'`）。
 
-- nginx + certbot：参考 `deploy/nginx-mcp.conf.example`，然后 `sudo certbot --nginx -d <YOUR_MCP_HOST>`。
-- Caddy：参考 `deploy/Caddyfile.example`，Caddy 会自己签发和续期证书。
-- Caddy 跑在 Docker 容器里：见下面的 [Caddy 跑在 Docker 容器里时](#caddy-跑在-docker-容器里时)。
+**必须**：先设一次域名，再依次运行：
+
+```bash
+MCP_HOST=mcp.example.com    # 换成你的 MCP 域名，不带 https://
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+sed "s/mcp\.example\.com/${MCP_HOST}/g" /opt/meta-stats/deploy/nginx-mcp.conf.example | sudo tee /etc/nginx/sites-available/meta-stats-mcp >/dev/null
+sudo ln -sf /etc/nginx/sites-available/meta-stats-mcp /etc/nginx/sites-enabled/meta-stats-mcp
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d "${MCP_HOST}"
+```
+
+它们依次：安装 Nginx 和 certbot（已经装过的会跳过）；按你的域名生成站点配置，只放行 MCP 的路径（其余返回 404），MCP 的流式返回不缓冲；启用站点、检查配置并重新加载 Nginx；最后申请证书并把站点切到 HTTPS，证书由 certbot 自动续期。
+
+**可选**：只有 ufw 开着时（`sudo ufw status`）才需要放行 80 和 443 端口：`sudo ufw allow 'Nginx Full'`。
+
+MCP 服务仍然只监听 `127.0.0.1:8787`，并信任 Nginx 从本机传来的访客地址（默认 `MCP_TRUSTED_PROXIES=127.0.0.1`），所以登录失败锁定看到的是真实访客。`/etc/meta-stats-mcp/config.env` 不用改。
+
+**可选**：Nginx 跑在 Docker 容器里时，容器访问不到宿主机的 127.0.0.1。在 `/etc/meta-stats-mcp/config.env` 里把 `MCP_HOST` 设成该 Docker 网络的网关、`MCP_TRUSTED_PROXIES` 设成它的网段（见 `config.mcp.env.example`），`proxy_pass` 指向这个网关，再 `sudo systemctl restart meta-stats-mcp`。
 
 从外部检查：
 
@@ -103,25 +118,9 @@ curl -s https://<YOUR_MCP_HOST>/.well-known/oauth-authorization-server
 
 **必须**：把 MCP 域名设成「仅 DNS」（灰色云）。在 Cloudflare 后台：选你的域名 → **DNS** → **Records** → 找到 MCP 域名那一条 A 记录 → **Edit** → 把 **Proxy status** 从橙色云点成灰色云（显示 **DNS only**）→ **Save**。
 
-这样 Caddy 能自己签发 HTTPS 证书，也能看到访客的真实地址（登录失败锁定靠它）。DNS 不在 Cloudflare 的话跳过这一步。
+这样 certbot 才能申请证书，Nginx 也能看到访客的真实地址（登录失败锁定靠它）。DNS 不在 Cloudflare 的话跳过这一步。
 
 如果你非要开代理（橙色云）：SSL/TLS 要选 **Full (strict)**；而且所有访客都会显示成 Cloudflare 的地址，登录失败锁定会把所有人当成同一个人。不推荐。
-
-### Caddy 跑在 Docker 容器里时
-
-**必须**：只有这一条（把 `mcp.example.com` 换成你的 MCP 域名）：
-
-```bash
-sudo bash /opt/meta-stats/deploy/mcp-docker-caddy.sh mcp.example.com
-```
-
-运行前要做好两件事：上面 `MCP_PASSWORD_HASH` 已填进 `/etc/meta-stats-mcp/config.env`；域名的 A 记录已指向这台服务器（Cloudflare 的话是灰色云）。
-
-它会自动：找到 Caddy 容器和它的 Docker 网络；让 MCP 服务监听这个网络的网关地址（Caddy 在容器里访问不到宿主机的 127.0.0.1；网关地址只在这台服务器上，端口不会暴露到公网），并把 `MCP_DOMAIN`、`MCP_HOST`、`MCP_TRUSTED_PROXIES` 写进配置；ufw 开着就只放行这个网段；生成 Caddy 站点文件（只放行 MCP 的路径，其余返回 404）；先校验再重新加载 Caddy，校验不过就撤回，你的其他站点不受影响；最后从外部检查 `https://<域名>/mcp` 是否返回 401。结尾会用中文告诉你还有没有必须做的事。
-
-这个脚本要求 Caddy 容器把站点目录挂载在 `/srv/sites`，并且 Caddyfile 读入 `/srv/sites/*.caddy`。不是这样的话，它什么也不改，会生成站点配置并告诉你贴到哪里、再运行哪条命令。
-
-**可选**：对 Caddy 所在的栈执行过 `docker compose down` 之后，网关可能变化，再运行一次同一条命令即可。
 
 ### 让所有客户端退出登录
 
@@ -144,7 +143,7 @@ sudo bash /opt/meta-stats/deploy/update.sh
 1. 拉取最新代码（服务器上有人改过仓库里的文件时，会停下并告诉你怎么处理，不会覆盖）；
 2. 重新安装。已经装过 MCP 服务的会自动带上 `--with-mcp`，不用自己加；配置、数据和定时任务都保留；
 3. 健康检查：命令能否启动、Meta 令牌是否有效、定时任务在不在、数据库最近写入时间；装了 MCP 的再查服务是否在运行、本机接口是否返回 401（要求登录，正常）；
-4. 最后用中文列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。
+4. 最后列出「正常」「必须做」「可选」三栏。「必须做」写着“无”，就到此结束。默认输出英文；想看中文，在 `/etc/meta-stats/config.env` 里加一行 `META_STATS_LANG=zh`（只需加一次）。
 
 **可选**（每一项都可以跳过）：
 
