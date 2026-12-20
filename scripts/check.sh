@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run every check before you open or update a pull request (this project uses no CI).
+# Run every check before you open or update a pull request (CI runs the same checks).
 #
 #   scripts/check.sh
 #
